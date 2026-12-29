@@ -1,0 +1,73 @@
+@page "/studia/{Id:int}"
+@inherits AppPage
+@rendermode Interactive
+<PageTitle>Studio · Mnemos</PageTitle>
+<div class="study">
+    <header class="study-head"><a class="back-link" href="/">← Mazzi</a>@if (deck is not null) { <span class="quiet">@deck.Due da ripassare · @deck.New nuove</span> }</header>
+    <h1>@(deck?.Name ?? "Studio")</h1>
+    <Notice Error="@Error" />
+    @if (card is not null)
+    {
+        <article class="panel flashcard" aria-live="polite">
+            <p class="face">@card.Front</p>
+            @if (revealed) { <hr /><p class="face answer">@card.Back</p> }
+            @if (card.Tags is not null) { <small class="quiet">@card.Tags</small> }
+        </article>
+        @if (!revealed) { <button type="button" class="primary reveal" data-hotkey=" " @onclick="Reveal">Mostra risposta</button> }
+        else
+        {
+            <div class="ratings" role="group" aria-label="Quanto la ricordavi?">
+                @foreach (var option in options)
+                {
+                    <button type="button" class="secondary rating" disabled="@Busy" data-hotkey="@((int)option.Rating)" @onclick="() => RateAsync(option)"><strong>@option.Label</strong><span>@Fsrs.Describe(option.Memory.DueUtc - option.Memory.LastReviewUtc)</span></button>
+                }
+            </div>
+        }
+        <p class="keys quiet">Spazio mostra la risposta, i tasti da 1 a 4 la valutano.</p>
+    }
+    else if (loaded)
+    {
+        <section class="panel empty">
+            @if (deck is null) { <h2>Mazzo non trovato</h2> }
+            else { <h2>Finito per oggi</h2><p>@(done switch { 0 => "Non ci sono carte da studiare in questo mazzo.", 1 => "Hai fatto un ripasso.", _ => $"Hai fatto {done} ripassi." })</p> }
+            <a class="button primary" href="/">Torna ai mazzi</a>
+        </section>
+    }
+    else if (Error is null) { <p class="quiet">Caricamento…</p> }
+</div>
+@code {
+    private sealed record Option(Rating Rating, string Label, Memory Memory);
+    [Parameter] public int Id { get; set; }
+    private Deck? deck;
+    private StudyCard? card;
+    private Option[] options = [];
+    private bool revealed, loaded;
+    private int done;
+    private long shownAt;
+
+    protected override async Task LoadAsync()
+    {
+        deck = await Store.GetDeckAsync(UserId, Id);
+        card = deck is null ? null : await Store.NextCardAsync(UserId, Id, deck.New);
+        (revealed, loaded, shownAt) = (false, true, Environment.TickCount64);
+    }
+    private void Reveal()
+    {
+        var now = DateTime.UtcNow;
+        options = [Make(Rating.Again, "Di nuovo"), Make(Rating.Hard, "Difficile"), Make(Rating.Good, "Bene"), Make(Rating.Easy, "Facile")];
+        revealed = true;
+        Option Make(Rating rating, string label) => new(rating, label, Fsrs.Review(card!.Memory, rating, now));
+    }
+    private async Task RateAsync(Option option)
+    {
+        if (card is null) return;
+        await RunAsync(async () =>
+        {
+            var elapsed = (int)Math.Min(Environment.TickCount64 - shownAt, 600_000);
+            try { await Store.SaveReviewAsync(UserId, card, option.Rating, option.Memory, elapsed); done++; }
+            // Valutata altrove o eliminata: si prosegue con la prossima invece di restare fermi qui.
+            catch (UserException) { }
+            await LoadAsync();
+        });
+    }
+}

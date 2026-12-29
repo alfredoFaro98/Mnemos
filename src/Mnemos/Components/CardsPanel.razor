@@ -1,0 +1,97 @@
+@inherits AppPage
+<section class="cards-panel">
+    @if (DeckId is not null || editId != 0)
+    {
+        <form class="panel form card-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <h2>@(editId == 0 ? "Nuova carta" : "Modifica carta")</h2>
+            <label>Fronte<textarea @bind="front" @ref="frontInput" required maxlength="2000" rows="3"></textarea></label>
+            <label>Retro<textarea @bind="back" required maxlength="4000" rows="3"></textarea></label>
+            <label class="wide">Tag<input @bind="tags" maxlength="300" placeholder="Facoltativi, separati da spazi" /></label>
+            <button class="primary" disabled="@Busy">@(editId == 0 ? "Aggiungi carta" : "Salva carta")</button>
+            @if (editId != 0) { <button type="button" class="secondary" @onclick="Reset">Annulla</button> }
+        </form>
+    }
+    <Notice Error="@Error" Message="@Message" />
+    <form class="search-row" role="search" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+        <input type="search" @bind="search" maxlength="100" aria-label="Cerca nelle carte" placeholder="Cerca nel fronte, nel retro o nei tag" /><button class="secondary">Cerca</button>
+    </form>
+    @if (cards is not null)
+    {
+        @if (cards.Items.Count == 0) { <p class="quiet">@(applied is not null ? "Nessuna carta corrisponde alla ricerca." : DeckId is null ? "Non hai ancora carte. Aggiungile dalla pagina di un mazzo." : "Il mazzo è vuoto: aggiungi qui sopra la prima carta.")</p> }
+        else
+        {
+            <ul class="card-list panel">
+                @foreach (var card in cards.Items)
+                {
+                    <li @key="card.Id">
+                        <div class="card-text"><strong>@card.Front</strong><span>@card.Back</span><small>@(DeckId is null ? card.DeckName + " · " : "")@When(card.DueUtc)@(card.Tags is null ? "" : " · " + card.Tags)</small></div>
+                        <div class="actions">
+                            @if (deleteId == card.Id)
+                            {
+                                <button type="button" class="danger" disabled="@Busy" @onclick="() => DeleteAsync(card.Id)">Elimina con i progressi</button><button type="button" class="secondary" @onclick="() => deleteId = 0">Annulla</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="secondary" @onclick="() => EditAsync(card)">Modifica</button><button type="button" class="secondary" @onclick="() => deleteId = card.Id">Elimina</button>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+            @if (Pages > 1) { <div class="pager"><button type="button" class="secondary" disabled="@(current == 1)" @onclick="() => GoAsync(current - 1)">Precedente</button><span>Pagina @current di @Pages</span><button type="button" class="secondary" disabled="@(current >= Pages)" @onclick="() => GoAsync(current + 1)">Successiva</button></div> }
+        }
+    }
+</section>
+@code {
+    private const int Size = 50;
+    [Parameter] public int? DeckId { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    private CardPage? cards;
+    private int current = 1, editId, editDeckId, deleteId;
+    private string front = "", back = "", tags = "", search = "";
+    private string? applied;
+    private ElementReference frontInput;
+    private bool focusFront;
+    private int Pages => (cards!.Total + Size - 1) / Size;
+
+    protected override async Task LoadAsync()
+    {
+        cards = await Store.ListCardsAsync(UserId, DeckId, applied, current, Size);
+        // Dopo aver eliminato l'ultima carta di una pagina si torna alla precedente.
+        if (cards.Items.Count == 0 && current > 1) { current--; await LoadAsync(); }
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusFront) return;
+        focusFront = false;
+        await frontInput.FocusAsync();
+    }
+    private Task SearchAsync() => RunAsync(() => { (applied, current) = (string.IsNullOrWhiteSpace(search) ? null : search.Trim(), 1); return LoadAsync(); });
+    private Task GoAsync(int target) => RunAsync(() => { current = target; return LoadAsync(); });
+    private void EditAsync(CardRow card) => (editId, editDeckId, front, back, tags, focusFront) = (card.Id, card.DeckId, card.Front, card.Back, card.Tags ?? "", true);
+    private void Reset() => (editId, front, back, tags) = (0, "", "", "");
+    private async Task SaveAsync()
+    {
+        var isNew = editId == 0;
+        var saved = await RunAsync(async () =>
+        {
+            await Store.SaveCardAsync(UserId, editId, isNew ? DeckId!.Value : editDeckId, front.Trim(), back.Trim(), string.IsNullOrWhiteSpace(tags) ? null : tags.Trim());
+            var keepTags = tags;
+            Reset();
+            // I tag restano, per inserire di seguito più carte dello stesso argomento.
+            if (isNew) (tags, current) = (keepTags, 1);
+            await LoadAsync();
+            Message = isNew ? "Carta aggiunta." : "Carta salvata.";
+        });
+        if (!saved) return;
+        focusFront = DeckId is not null;
+        await Changed.InvokeAsync();
+    }
+    private async Task DeleteAsync(int id)
+    {
+        if (!await RunAsync(async () => { await Store.DeleteCardAsync(UserId, id); deleteId = 0; if (editId == id) Reset(); await LoadAsync(); })) return;
+        await Changed.InvokeAsync();
+    }
+    private static string When(DateTime? dueUtc) => dueUtc is not { } due ? "Nuova"
+        : due < StudyDay.Today.EndUtc ? "Da ripassare oggi" : $"Prossimo ripasso il {due.ToLocalTime():dd/MM/yyyy}";
+}

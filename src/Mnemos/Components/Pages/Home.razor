@@ -1,0 +1,60 @@
+@page "/"
+@inherits AppPage
+@rendermode Interactive
+<PageTitle>Mazzi · Mnemos</PageTitle>
+<header class="page-head">
+    <div><h1>Mazzi</h1>@if (decks is { Count: > 0 }) { <p class="quiet">@Summary</p> }</div>
+    <button type="button" class="primary" @onclick="() => adding = !adding">@(adding ? "Annulla" : "Nuovo mazzo")</button>
+</header>
+<Notice Error="@Error" Message="@Message" />
+@if (adding)
+{
+    <form class="panel form" @onsubmit="AddAsync" @onsubmit:preventDefault>
+        <label>Nome<input @bind="name" required maxlength="120" autofocus /></label>
+        <label class="wide">Descrizione<input @bind="description" maxlength="500" placeholder="Facoltativa" /></label>
+        <label>Carte nuove al giorno<input type="number" @bind="newPerDay" min="0" max="999" /></label>
+        <button class="primary" disabled="@Busy">Crea mazzo</button>
+    </form>
+}
+@if (decks is null) { if (Error is null) { <p class="quiet">Caricamento…</p> } }
+else if (decks.Count == 0 && !adding)
+{
+    <section class="panel empty"><h2>Crea il tuo primo mazzo</h2><p>Un mazzo raccoglie le carte di un argomento: vocaboli, un esame, comandi da ricordare.</p></section>
+}
+else
+{
+    <div class="decks">
+        @foreach (var deck in decks)
+        {
+            <article class="panel deck" @key="deck.Id">
+                <h2><a href="mazzi/@deck.Id">@deck.Name</a></h2>
+                @if (deck.Description is not null) { <p class="quiet">@deck.Description</p> }
+                <dl class="counts"><div><dt>Da ripassare</dt><dd>@deck.Due</dd></div><div><dt>Nuove</dt><dd>@deck.New</dd></div><div><dt>Totale</dt><dd>@deck.Total</dd></div></dl>
+                @if (deck.Due + deck.New > 0) { <a class="button primary" href="studia/@deck.Id">Studia</a> }
+                else if (deck.Total == 0) { <a class="button secondary" href="mazzi/@deck.Id">Aggiungi carte</a> }
+                else { <p class="done">Finito per oggi</p> }
+            </article>
+        }
+    </div>
+}
+@code {
+    private IReadOnlyList<Deck>? decks;
+    private bool adding;
+    private string name = "", description = "";
+    private int newPerDay = 20;
+    private string Summary
+    {
+        get
+        {
+            var total = decks!.Sum(d => d.Due + d.New);
+            return total switch { 0 => "Per oggi hai finito.", 1 => "Una carta da studiare oggi.", _ => $"{total} carte da studiare oggi." };
+        }
+    }
+    protected override async Task LoadAsync() => decks = await Store.ListDecksAsync(UserId);
+    private Task AddAsync() => RunAsync(async () =>
+    {
+        await Store.SaveDeckAsync(UserId, 0, name.Trim(), string.IsNullOrWhiteSpace(description) ? null : description.Trim(), newPerDay);
+        (name, description, newPerDay, adding) = ("", "", 20, false);
+        await LoadAsync();
+    });
+}

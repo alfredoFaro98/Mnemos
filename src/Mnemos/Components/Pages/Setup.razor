@@ -1,0 +1,21 @@
+@page "/configura"
+@attribute [AllowAnonymous]
+@layout AccessLayout
+@inject IMnemosStore Store
+@inject NavigationManager Nav
+<PageTitle>Primo avvio · Mnemos</PageTitle>
+<h1>Crea il tuo account</h1>
+<p class="quiet">È il primo avvio: questo account sarà l'amministratore e potrà aggiungere gli altri utenti.</p>
+@if (Errore is not null) { <p class="notice error" role="alert">@(Errore == "conferma" ? "Le due password non coincidono." : $"Controlla i dati: nome utente di almeno 3 caratteri senza spazi, password di almeno {Accounts.MinPassword}.")</p> }
+<form method="post" action="/account/configura">
+    <AntiforgeryToken />
+    <label>Nome utente<input name="userName" required minlength="3" maxlength="60" pattern="\S+" title="Senza spazi" autocomplete="username" autocapitalize="none" autofocus /></label>
+    <label>Nome da mostrare<input name="displayName" required maxlength="80" autocomplete="name" /></label>
+    <label>Password (almeno @Accounts.MinPassword caratteri)<input type="password" name="password" required minlength="@Accounts.MinPassword" autocomplete="new-password" /></label>
+    <label>Ripeti la password<input type="password" name="confirm" required minlength="@Accounts.MinPassword" autocomplete="new-password" /></label>
+    <button class="primary">Crea account</button>
+</form>
+@code {
+    [SupplyParameterFromQuery] public string? Errore { get; set; }
+    protected override async Task OnInitializedAsync() { if (await Store.CountUsersAsync() > 0) Nav.NavigateTo("/accedi"); }
+}

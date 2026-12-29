@@ -1,0 +1,91 @@
+/* Colori, font e sidebar arrivano da suite-ui. Qui c'è solo l'impaginazione di Mnemos. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { min-height: 100%; margin: 0; }
+body { font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+h1 { margin: 0; font-size: 26px; line-height: 1.25; letter-spacing: -.02em; }
+h2 { margin: 0; font-size: 17px; line-height: 1.35; }
+h1, h2, p, .card-text { overflow-wrap: anywhere; }
+button, input, textarea { font: inherit; }
+.shell-width { width: min(100% - 3rem, 1080px); margin-inline: auto; }
+.app-main { padding: clamp(1.5rem, 4vw, 3rem) 0 4rem; }
+.quiet { margin: 0; color: var(--suite-page-muted); }
+.panel .quiet { color: var(--suite-surface-muted); }
+
+.sidebar-brand { align-items: center; gap: 10px; padding: 0 10px; font-size: 20px; font-weight: 700; text-decoration: none; }
+.sidebar-brand-icon { display: grid; place-items: center; border-radius: 8px; }
+.sidebar-brand-icon svg { width: 60%; height: 60%; }
+.main-nav a { text-decoration: none; }
+.main-nav svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+.panel { border: 1px solid; border-radius: 8px; padding: 20px; }
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; margin-bottom: 24px; }
+.page-head > div:first-child { flex: 1 1 260px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.back-link { display: inline-block; margin-bottom: 12px; color: var(--suite-accent); font-size: 13px; text-decoration: none; }
+.back-link:hover { text-decoration: underline; }
+
+.main-area button, .access button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 16px; border: 1px solid; border-radius: 6px; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+button.danger { background: var(--suite-error-bg); border-color: var(--suite-error-border); color: var(--suite-error-ink); }
+input:not([type=radio]), textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid; border-radius: 6px; }
+textarea { resize: vertical; }
+label { display: grid; gap: 6px; color: var(--suite-label); font-size: 13px; font-weight: 600; }
+label :is(input, textarea) { font-size: 15px; font-weight: 400; }
+
+.form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; margin-bottom: 24px; }
+.form > h2 { flex: 1 0 100%; }
+.form > label { flex: 1 1 200px; }
+.form > .wide { flex-basis: 320px; }
+.card-form > label:not(.wide) { flex-basis: 300px; }
+.confirm { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.confirm span { flex: 1 1 280px; }
+.notice { margin: 0 0 20px; padding: 10px 14px; border: 1px solid var(--suite-success-border); border-radius: 6px; background: var(--suite-success-bg); color: var(--suite-success-ink); }
+.notice.error { border-color: var(--suite-error-border); background: var(--suite-error-bg); color: var(--suite-error-ink); }
+
+.decks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+.deck { display: flex; flex-direction: column; gap: 12px; }
+.deck h2 a { color: inherit; text-decoration: none; }
+.deck h2 a:hover { text-decoration: underline; }
+.counts { display: flex; gap: 24px; margin: auto 0 4px; }
+.counts dt { color: var(--suite-surface-muted); font-size: 12px; }
+.counts dd { margin: 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.done { margin: 0; min-height: 40px; display: flex; align-items: center; color: var(--suite-success-ink); font-weight: 600; }
+.empty { display: grid; justify-items: start; gap: 12px; padding: 32px; }
+.empty p { margin: 0; max-width: 60ch; }
+
+.search-row { display: flex; gap: 8px; margin-bottom: 16px; }
+.actions .search-row { margin: 0; flex-wrap: wrap; }
+.search-row input { flex: 1 1 180px; width: auto; min-width: 0; }
+.card-list { list-style: none; margin: 0; padding: 0 20px; }
+.card-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 14px 0; }
+.card-list li + li { border-top: 1px solid var(--suite-panel-border); }
+.card-text { flex: 1 1 260px; display: grid; gap: 2px; min-width: 0; white-space: pre-wrap; }
+.card-text small { color: var(--suite-surface-muted); }
+.pager { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 16px; }
+
+.study { max-width: 720px; margin-inline: auto; }
+.study-head { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; }
+.study h1 { margin-bottom: 20px; font-size: 20px; }
+.flashcard { display: flex; flex-direction: column; justify-content: center; gap: 20px; min-height: min(340px, 45vh); padding: 32px; text-align: center; }
+.flashcard .face { margin: 0; font-size: clamp(20px, 3vw, 28px); line-height: 1.4; white-space: pre-wrap; }
+.flashcard hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--suite-panel-border); }
+.study .reveal { width: 100%; min-height: 56px; margin-top: 16px; }
+.ratings { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 16px; }
+.main-area .rating { flex-direction: column; min-height: 56px; padding: 6px 4px; }
+.rating span { font-size: 12px; font-weight: 400; }
+.keys { margin-top: 16px; font-size: 13px; text-align: center; }
+@media (hover: none) { .keys { display: none; } }
+
+.settings { margin-bottom: 24px; }
+.choices { display: flex; gap: 24px; margin-top: 12px; }
+.choices label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 400; }
+.access { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+.access-panel { width: min(100%, 420px); padding: 32px; display: grid; gap: 16px; }
+.access-panel h1 { font-size: 22px; }
+.access-panel .notice { margin: 0; }
+.access-panel form { display: grid; gap: 16px; }
+
+#blazor-error-ui { display: none; position: fixed; inset: auto 0 0; z-index: 1000; padding: 14px 20px; background: #262626; color: #fff; }
+#blazor-error-ui a { color: #fff; margin-left: 8px; }
+#blazor-error-ui .dismiss { position: absolute; right: 16px; cursor: pointer; }
+@media (max-width: 680px) { .shell-width { width: min(100% - 1.5rem, 1080px); } .flashcard { padding: 24px 16px; } }

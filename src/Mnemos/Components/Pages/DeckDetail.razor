@@ -1,0 +1,59 @@
+@page "/mazzi/{Id:int}"
+@inherits AppPage
+@rendermode Interactive
+@inject NavigationManager Nav
+<PageTitle>@(deck?.Name ?? "Mazzo") · Mnemos</PageTitle>
+<a class="back-link" href="/">← Mazzi</a>
+@if (deck is null)
+{
+    <h1>@(loaded ? "Mazzo non trovato" : "Mazzo")</h1>
+    <Notice Error="@Error" />
+}
+else
+{
+    <header class="page-head">
+        <div><h1>@deck.Name</h1><p class="quiet">@deck.Due da ripassare, @deck.New nuove, @deck.Total in totale</p></div>
+        <div class="actions">
+            <button type="button" class="secondary" @onclick="ToggleEdit">@(editing ? "Chiudi" : "Modifica mazzo")</button>
+            @if (deck.Due + deck.New > 0) { <a class="button primary" href="studia/@deck.Id">Studia</a> }
+        </div>
+    </header>
+    <Notice Error="@Error" Message="@Message" />
+    @if (editing)
+    {
+        <form class="panel form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <label>Nome<input @bind="name" required maxlength="120" /></label>
+            <label class="wide">Descrizione<input @bind="description" maxlength="500" /></label>
+            <label>Carte nuove al giorno<input type="number" @bind="newPerDay" min="0" max="999" /></label>
+            <button class="primary" disabled="@Busy">Salva</button>
+            @if (!confirming) { <button type="button" class="secondary" @onclick="() => confirming = true">Elimina mazzo</button> }
+            else
+            {
+                <div class="confirm" role="alert"><span>Elimini il mazzo, le sue @deck.Total carte e tutti i progressi. Non si può annullare.</span><button type="button" class="danger" disabled="@Busy" @onclick="DeleteAsync">Elimina definitivamente</button><button type="button" class="secondary" @onclick="() => confirming = false">Annulla</button></div>
+            }
+        </form>
+    }
+    <CardsPanel DeckId="deck.Id" Changed="ReloadAsync" />
+}
+@code {
+    [Parameter] public int Id { get; set; }
+    private Deck? deck;
+    private bool loaded, editing, confirming;
+    private string name = "", description = "";
+    private int newPerDay;
+    protected override async Task LoadAsync() { deck = await Store.GetDeckAsync(UserId, Id); loaded = true; }
+    private Task ReloadAsync() => RunAsync(LoadAsync);
+    private void ToggleEdit()
+    {
+        (editing, confirming) = (!editing, false);
+        (name, description, newPerDay) = (deck!.Name, deck.Description ?? "", deck.NewPerDay);
+    }
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        await Store.SaveDeckAsync(UserId, Id, name.Trim(), string.IsNullOrWhiteSpace(description) ? null : description.Trim(), newPerDay);
+        await LoadAsync();
+        editing = false;
+        Message = "Mazzo salvato.";
+    });
+    private async Task DeleteAsync() { if (await RunAsync(() => Store.DeleteDeckAsync(UserId, Id))) Nav.NavigateTo("/"); }
+}

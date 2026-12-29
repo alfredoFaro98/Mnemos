@@ -1,0 +1,19 @@
+@page "/accedi"
+@attribute [AllowAnonymous]
+@layout AccessLayout
+@inject IMnemosStore Store
+@inject NavigationManager Nav
+<PageTitle>Accedi · Mnemos</PageTitle>
+<h1>Accedi a Mnemos</h1>
+@if (Errore is not null) { <p class="notice error" role="alert">Nome utente o password non corretti. Dopo cinque tentativi errati l'accesso si blocca per 15 minuti.</p> }
+<form method="post" action="/account/accedi">
+    <AntiforgeryToken /><input type="hidden" name="returnUrl" value="@ReturnUrl" />
+    <label>Nome utente<input name="userName" required maxlength="60" autocomplete="username" autocapitalize="none" autofocus /></label>
+    <label>Password<input type="password" name="password" required autocomplete="current-password" /></label>
+    <button class="primary">Accedi</button>
+</form>
+@code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery] public string? Errore { get; set; }
+    protected override async Task OnInitializedAsync() { if (await Store.CountUsersAsync() == 0) Nav.NavigateTo("/configura"); }
+}

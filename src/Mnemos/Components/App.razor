@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <title data-suite-default-title>Mnemos</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <script src="@Assets["theme.js"]"></script>
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <link rel="icon" href="app-icon.svg" />
+    <HeadOutlet />
+    <link rel="stylesheet" href="@Assets["suite-ui/light-tokens.css"]" />
+    <link rel="stylesheet" href="@Assets["suite-ui/light-components.css"]" />
+    <script src="@Assets["suite-ui/shell.js"]" defer></script>
+    <link rel="manifest" crossorigin="use-credentials" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#1F352C" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="application-name" content="Mnemos" data-suite-app-aliases="" />
+    <script src="@Assets["suite-ui/identity.js"]" defer></script>
+    <meta name="apple-mobile-web-app-title" content="Mnemos" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/pwa/apple-touch-icon.png" />
+    <script src="@Assets["suite-ui/pwa.js"]" defer></script>
+</head>
+<body>
+    <Routes />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="@Assets["hotkeys.js"]"></script>
+    <script>Blazor.addEventListener('enhancedload', () => window.smartHomeApplyTheme());</script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+@page "/utenti"
+@attribute [Authorize(Roles = "Admin")]
+@inherits AppPage
+@rendermode Interactive
+@inject Accounts Accounts
+<PageTitle>Utenti · Mnemos</PageTitle>
+<header class="page-head"><div><h1>Utenti</h1><p class="quiet">Ognuno vede soltanto i propri mazzi e progressi.</p></div></header>
+<Notice Error="@Error" Message="@Message" />
+<form class="panel form" @onsubmit="AddAsync" @onsubmit:preventDefault>
+    <label>Nome utente<input @bind="userName" required maxlength="60" autocomplete="off" /></label>
+    <label>Nome da mostrare<input @bind="displayName" required maxlength="80" autocomplete="off" /></label>
+    <label>Password iniziale<input type="password" @bind="password" required minlength="@Accounts.MinPassword" autocomplete="new-password" /></label>
+    <button class="primary" disabled="@Busy">Aggiungi utente</button>
+</form>
+@if (users is not null)
+{
+    <ul class="card-list panel">
+        @foreach (var user in users)
+        {
+            <li @key="user.Id">
+                <div class="card-text"><strong>@user.DisplayName</strong><small>@user.UserName · @(user.IsAdmin ? "Amministratore" : user.IsActive ? "Attivo" : "Disattivato")</small></div>
+                @if (!user.IsAdmin)
+                {
+                    <div class="actions">
+                        @if (resetId == user.Id)
+                        {
+                            <form class="search-row" @onsubmit="() => ResetAsync(user)" @onsubmit:preventDefault><input type="password" @bind="reset" required minlength="@Accounts.MinPassword" aria-label="Nuova password per @user.DisplayName" placeholder="Nuova password" autocomplete="new-password" /><button class="primary" disabled="@Busy">Salva</button><button type="button" class="secondary" @onclick="() => resetId = 0">Annulla</button></form>
+                        }
+                        else { <button type="button" class="secondary" @onclick="() => (resetId, reset) = (user.Id, string.Empty)">Reimposta password</button> }
+                        <button type="button" class="secondary" disabled="@Busy" @onclick="() => ToggleAsync(user)">@(user.IsActive ? "Disattiva" : "Riattiva")</button>
+                    </div>
+                }
+            </li>
+        }
+    </ul>
+}
+@code {
+    private IReadOnlyList<UserSummary>? users;
+    private string userName = "", displayName = "", password = "", reset = "";
+    private int resetId;
+    protected override async Task LoadAsync() => users = await Store.ListUsersAsync();
+    private Task AddAsync() => RunAsync(async () =>
+    {
+        await Accounts.CreateAsync(userName, displayName, password, isAdmin: false);
+        Message = "Utente aggiunto. Potrà cambiare la password dalle Impostazioni.";
+        (userName, displayName, password) = ("", "", "");
+        await LoadAsync();
+    });
+    private Task ToggleAsync(UserSummary user) => RunAsync(async () => { await Store.SetActiveAsync(user.Id, !user.IsActive); await LoadAsync(); });
+    private Task ResetAsync(UserSummary user) => RunAsync(async () => { await Accounts.ResetPasswordAsync(user.Id, reset); (resetId, reset) = (0, ""); Message = $"Password di {user.DisplayName} aggiornata."; });
+}

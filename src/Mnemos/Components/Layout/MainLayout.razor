@@ -1,0 +1,27 @@
+@inherits LayoutComponentBase
+@inject IConfiguration Configuration
+
+<div class="app-shell">
+    <aside class="sidebar">
+        <a class="sidebar-brand" href="/" aria-label="Mnemos, i tuoi mazzi"><span class="sidebar-brand-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v9M3 9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM7 12h6M7 16h4"/></svg></span><span>Mnemos</span></a>
+        <nav class="main-nav" aria-label="Navigazione principale">
+            <NavLink href="/" Match="NavLinkMatch.All" class="nav-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v9M3 9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Mazzi</span></NavLink>
+            <NavLink href="carte" class="nav-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13m5 11.5L20 20"/></svg><span>Carte</span></NavLink>
+            <AuthorizeView Roles="Admin"><NavLink href="utenti" class="nav-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M2 20a7 7 0 0 1 14 0M16 4.5a4 4 0 0 1 0 7M18.5 14.5A7 7 0 0 1 22 20"/></svg><span>Utenti</span></NavLink></AuthorizeView>
+        </nav>
+        <div class="sidebar-bottom">
+            <NavLink href="impostazioni" class="sidebar-settings"><svg aria-hidden="true"><use href="/suite-ui/icons.svg#settings" /></svg><span>Impostazioni</span></NavLink>
+            <a class="apollo-link" href="@(Configuration["ApolloUrl"] ?? "http://localhost:5050")"><svg aria-hidden="true"><use href="/suite-ui/icons.svg#grid" /></svg>Torna ad Apollo <span>↗</span></a>
+            <div class="sidebar-footer"><span>Locale · v@(AppVersion)</span><button type="button" class="icon-button suite-theme-toggle" data-suite-theme-control aria-label="Cambia tema chiaro o scuro" data-suite-toggle="smarthome"><svg class="suite-theme-sun" aria-hidden="true"><use href="/suite-ui/icons.svg#sun" /></svg><svg class="suite-theme-moon" aria-hidden="true"><use href="/suite-ui/icons.svg#moon" /></svg></button></div>
+        </div>
+    </aside>
+    <div class="main-area">
+        <main class="app-main"><div class="shell-width">@Body</div></main>
+    </div>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>Si è verificato un errore. <a href="." class="reload">Ricarica</a><span class="dismiss">×</span></div>
+
+@code {
+    private static string AppVersion => typeof(MainLayout).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+}
