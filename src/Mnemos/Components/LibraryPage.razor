@@ -84,30 +84,8 @@ else
         </div>
     }
     <div class="decks">
-        @foreach (var deck in VisibleDecks)
-        {
-            <article class="panel deck @(deck.IsPaused ? "paused" : "")" @key="deck.Id" @oncontextmenu="e => Changes.OpenMenu(deck, e)" @oncontextmenu:preventDefault @onkeydown="e => Changes.Key(deck, e)">
-                <div class="deck-head"><h2><a href="mazzi/@deck.Id">@deck.Name</a> <span class="tag tag-category">Mazzo</span></h2><button type="button" class="folder-tree-more" title="Azioni" aria-label="Azioni per @deck.Name" aria-haspopup="menu" @onclick="e => Changes.OpenMenu(deck, e)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg></button></div>
-                @if (IsCollection) { <a class="collection-location" href="@Library.Url(deck.FolderId)">@Location(deck.FolderId)</a> }
-                @if (deck.Description is not null) { <p class="quiet">@deck.Description</p> }
-                <dl class="counts"><div><dt>Da ripassare</dt><dd>@deck.Due</dd></div><div><dt>Nuove</dt><dd>@deck.New</dd></div><div><dt>Totale</dt><dd>@deck.Total</dd></div></dl>
-                @if (deck.IsPaused) { <button type="button" class="secondary" disabled="@Busy" @onclick="() => ResumeAsync(deck)">In pausa · Riprendi</button> }
-                else if (deck.ToStudy > 0) { <a class="button primary" href="studia/@deck.Id">Studia</a> }
-                else if (deck.Total == 0) { <a class="button secondary" href="mazzi/@deck.Id">Aggiungi carte</a> }
-                else { <p class="done">Finito per oggi</p> }
-            </article>
-        }
-        @foreach (var quiz in VisibleQuizzes)
-        {
-            <article class="panel deck" @key="@($"q{quiz.Id}")" @oncontextmenu="e => Changes.OpenMenu(quiz, e)" @oncontextmenu:preventDefault @onkeydown="e => Changes.Key(quiz, e)">
-                <div class="deck-head"><h2><a href="quiz/@quiz.Id">@quiz.Name</a> <span class="tag tag-category">Quiz</span></h2><button type="button" class="folder-tree-more" title="Azioni" aria-label="Azioni per @quiz.Name" aria-haspopup="menu" @onclick="e => Changes.OpenMenu(quiz, e)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg></button></div>
-                @if (IsCollection) { <a class="collection-location" href="@Library.Url(quiz.FolderId)">@Location(quiz.FolderId)</a> }
-                @if (quiz.Description is not null) { <p class="quiet">@quiz.Description</p> }
-                <dl class="counts"><div><dt>Domande</dt><dd>@quiz.Questions</dd></div><div><dt>Ultimo risultato</dt><dd>@(quiz.LastPercent is { } percent ? $"{percent}%" : "–")</dd></div></dl>
-                @if (quiz.InProgress) { <a class="button primary" href="quiz/@quiz.Id/svolgi">Riprendi</a> }
-                else { <a class="button @(quiz.Questions > 0 ? "primary" : "secondary")" href="quiz/@quiz.Id">@(quiz.Questions > 0 ? "Apri" : "Aggiungi domande")</a> }
-            </article>
-        }
+        @foreach (var deck in VisibleDecks) { <DeckCard @key="deck.Id" Deck="deck" Location="@(IsCollection ? Location(deck.FolderId) : null)" Busy="Busy" Resume="ResumeAsync" /> }
+        @foreach (var quiz in VisibleQuizzes) { <QuizCard @key="@($"q{quiz.Id}")" Quiz="quiz" Location="@(IsCollection ? Location(quiz.FolderId) : null)" /> }
     </div>
 }
 @code {

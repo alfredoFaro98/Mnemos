@@ -67,7 +67,7 @@ public sealed class SqlMnemosStore(IConfiguration config) : IMnemosStore
     public Task SuspendCardAsync(int userId, int id, bool suspended) => ExecuteAsync("CardSuspend", ("UserId", userId), ("Id", id), ("Suspended", suspended));
 
     public async Task<IReadOnlyList<Quiz>> ListQuizzesAsync(int userId) => await QueryAsync("QuizList", r => new Quiz(Get<int>(r, "Id"), Get<string>(r, "Name"), Text(r, "Description"), Get<int>(r, "Questions"), r["FolderId"] as int?,
-        r["Score"] is decimal score ? QuizResult.PercentOf(score, Get<int>(r, "MaxScore")) : null, Get<bool>(r, "InProgress")), ("UserId", userId));
+        r["Score"] as decimal?, r["MaxScore"] as int? ?? 0, Get<bool>(r, "InProgress")), ("UserId", userId));
     public async Task<int> SaveQuizAsync(int userId, int id, int? folderId, string name, string? description) =>
         (await QueryAsync("QuizSave", r => Get<int>(r, "Id"), ("UserId", userId), ("Id", id), ("FolderId", folderId), ("Name", name), ("Description", description)))[0];
     public Task DeleteQuizAsync(int userId, int id) => ExecuteAsync("QuizDelete", ("UserId", userId), ("Id", id));

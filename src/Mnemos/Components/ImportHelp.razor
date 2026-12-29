@@ -1,0 +1,86 @@
+<section class="panel formats">
+    <h2>Cosa puoi scrivere nel file</h2>
+    <h3>Mazzo in JSON</h3>
+    <pre>@DeckExample</pre>
+    @Fields(DeckFields, "Campi del mazzo")
+    <h3>Quiz in JSON</h3>
+    <pre>@QuizExample</pre>
+    @Fields(QuizFields, "Campi del quiz")
+    <h3>Vale per tutti e due</h3>
+    <ul>
+        <li>Un file contiene un solo mazzo o un solo quiz.</li>
+        <li>Per andare a capo in un testo scrivi <code>\n</code>, per le virgolette <code>\"</code>.</li>
+        <li>I testi sono semplici: niente immagini, grassetto o formule impaginate.</li>
+        <li>Se scegli un mazzo o un quiz che hai già, si aggiungono solo le voci nuove. Quelle con lo stesso fronte o la stessa domanda restano com'erano.</li>
+        <li>Le voci sbagliate vengono saltate: le vedi nell'anteprima, con il motivo, prima di salvare.</li>
+        <li>Per ogni importazione: al massimo @CardImport.MaxCards carte o @QuizImport.MaxQuestions domande, con file fino a 5 MB.</li>
+    </ul>
+    <h3>Mazzo a righe</h3>
+    <pre>@RowsExample</pre>
+    <p class="quiet">Una carta per riga: fronte, retro e, se vuoi, tag. Il separatore può essere punto e virgola, tabulazione o virgola. Funzionano anche i CSV di Excel e i mazzi esportati da Anki come testo. I quiz si importano solo in JSON.</p>
+</section>
+@code {
+    private const string RowsExample = "Che porta usa HTTPS? ; 443 ; porte\nLivello OSI del routing? ; Livello 3, rete ; osi";
+    private const string DeckExample = """
+        {
+          "nome": "Reti",
+          "descrizione": "Porte e protocolli",
+          "nuoveAlGiorno": 20,
+          "carte": [
+            { "fronte": "Che porta usa HTTPS?", "retro": "443", "tag": "porte" },
+            { "fronte": "Che cosa fa il DNS?", "retro": "Traduce i nomi\nin indirizzi IP" }
+          ]
+        }
+        """;
+    private const string QuizExample = """
+        {
+          "tipo": "quiz",
+          "nome": "Quiz reti",
+          "descrizione": "Porte e protocolli",
+          "domande": [
+            {
+              "domanda": "Che porta usa HTTPS?",
+              "risposte": ["80", "443", "22"],
+              "corretta": 2,
+              "spiegazione": "La 80 è di HTTP, la 22 di SSH.",
+              "tag": "porte"
+            },
+            {
+              "domanda": "Quali sono protocolli di trasporto?",
+              "risposte": ["TCP", "HTTP", "UDP"],
+              "corretta": [1, 3]
+            },
+            {
+              "domanda": "UDP garantisce la consegna?",
+              "corretta": false
+            }
+          ]
+        }
+        """;
+    private static readonly (string Name, bool Required, string Text)[] DeckFields =
+    [
+        ("nome", false, "Nome del mazzo, fino a 120 caratteri. Se manca lo scrivi prima di salvare."),
+        ("descrizione", false, "Fino a 500 caratteri."),
+        ("nuoveAlGiorno", false, "Quante carte nuove al giorno, da 0 a 999. Se manca sono 20. Conta solo per un mazzo nuovo."),
+        ("carte", true, "L'elenco delle carte, ognuna con i campi qui sotto."),
+        ("fronte", true, "La domanda, fino a 2000 caratteri."),
+        ("retro", true, "La risposta, fino a 4000 caratteri."),
+        ("tag", false, "Gli argomenti, separati da uno spazio: \"porte osi\". Va bene anche un elenco: [\"porte\", \"osi\"]. Fino a 300 caratteri.")
+    ];
+    private static readonly (string Name, bool Required, string Text)[] QuizFields =
+    [
+        ("tipo", false, "\"quiz\". Con l'elenco \"domande\" il quiz si riconosce anche senza."),
+        ("nome", false, "Nome del quiz, fino a 120 caratteri. Se manca lo scrivi prima di salvare."),
+        ("descrizione", false, "Fino a 500 caratteri."),
+        ("domande", true, "L'elenco delle domande, ognuna con i campi qui sotto."),
+        ("domanda", true, "Il testo, fino a 2000 caratteri."),
+        ("risposte", true, $"Da 2 a {Question.MaxOptions} risposte diverse, fino a 1000 caratteri l'una. Per un vero o falso puoi non metterle."),
+        ("corretta", true, "Il numero della risposta giusta, partendo da 1. Un elenco come [1, 3] se se ne possono scegliere più di una. true o false per un vero o falso."),
+        ("spiegazione", false, "Si legge dopo aver risposto. Fino a 2000 caratteri."),
+        ("tag", false, "Gli argomenti, separati da uno spazio. Servono al risultato per mostrarti i più deboli. Fino a 300 caratteri.")
+    ];
+    private static RenderFragment Fields((string Name, bool Required, string Text)[] fields, string label) => @<table class="fields" aria-label="@label">
+        <thead><tr><th scope="col">Campo</th><th scope="col">Serve?</th><th scope="col">Cosa ci va</th></tr></thead>
+        <tbody>@foreach (var field in fields) { <tr><th scope="row"><code>@field.Name</code></th><td>@(field.Required ? "Obbligatorio" : "Facoltativo")</td><td>@field.Text</td></tr> }</tbody>
+    </table>;
+}

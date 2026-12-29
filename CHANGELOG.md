@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0
+
+- Card distinte per mazzi e quiz: i mazzi sono una pila di carte con il numero da studiare, i quiz un foglio con l'anello dell'ultimo risultato.
+- Pagina Importa: tutti i campi accettati nel JSON di mazzi e quiz, con limiti ed esempi.
+
 ## 1.5.0
 
 - Quiz: domande a risposta singola, multipla e vero o falso, nelle stesse cartelle dei mazzi, con importazione ed esportazione in JSON e condivisione.

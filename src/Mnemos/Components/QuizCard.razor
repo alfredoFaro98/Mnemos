@@ -1,0 +1,31 @@
+@inject LibraryChanges Changes
+@{ var quiz = Quiz; }
+<article class="deck quiz @(quiz.Questions == 0 ? "blank" : "")" @oncontextmenu="e => Changes.OpenMenu(quiz, e)" @oncontextmenu:preventDefault @onkeydown="e => Changes.Key(quiz, e)">
+    <div class="deck-head"><svg class="quiz-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l1.5 1.5L7.5 4.5M3 12l1.5 1.5 3-3M4 18.5h2M11 6h10M11 12h10M11 18h10" /></svg><h2><a href="quiz/@quiz.Id"><span class="visually-hidden">Quiz: </span>@quiz.Name</a></h2>@if (quiz.Questions > 0) { <small>@quiz.Questions @(quiz.Questions == 1 ? "domanda" : "domande")</small> }<button type="button" class="folder-tree-more" title="Azioni" aria-label="Azioni per @quiz.Name" aria-haspopup="menu" @onclick="e => Changes.OpenMenu(quiz, e)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg></button></div>
+    <div class="deck-body">
+        @if (Location is not null) { <a class="collection-location" href="@Library.Url(quiz.FolderId)">@Location</a> }
+        @if (quiz.Description is not null) { <p class="deck-note" title="@quiz.Description">@quiz.Description</p> }
+        @if (quiz.Questions == 0) { <div class="deck-state"><p><strong>Ancora nessuna domanda</strong><small>Scrivi la prima per creare il quiz</small></p></div> }
+        else if (quiz.LastPercent is { } percent)
+        {
+            <div class="deck-state">
+                <svg class="quiz-ring" viewBox="0 0 56 56" role="img" aria-label="@percent%"><circle cx="28" cy="28" r="25" /><circle class="value" cx="28" cy="28" r="25" pathLength="100" stroke-dasharray="@percent 100" /><text x="28" y="28">@percent%</text></svg>
+                <p><small>Ultimo risultato</small><strong>@($"{quiz.LastScore:0.##} su {quiz.LastMax}")</strong>@if (quiz.InProgress) { <small>Uno lasciato a metà</small> }</p>
+            </div>
+        }
+        else
+        {
+            <div class="deck-state">
+                <svg class="quiz-ring untried" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="26" /><path d="M23 19v18l14-9z" /></svg>
+                <p>@if (quiz.InProgress) { <strong>Lasciato a metà</strong><small>Riprendi da dove eri</small> } else { <strong>Mai provato</strong><small>Il risultato apparirà qui</small> }</p>
+            </div>
+        }
+    </div>
+    @if (quiz.InProgress && quiz.Questions > 0) { <a class="button primary" href="quiz/@quiz.Id/svolgi">Riprendi</a> }
+    else { <a class="button @(quiz.LastPercent is null || quiz.Questions == 0 ? "primary" : "secondary")" href="quiz/@quiz.Id">@(quiz.Questions == 0 ? "Aggiungi domande" : quiz.LastPercent is null ? "Inizia quiz" : "Riprova")</a> }
+</article>
+@code {
+    [Parameter, EditorRequired] public Quiz Quiz { get; set; } = null!;
+    /// <summary>La cartella, da mostrare solo negli elenchi che le mescolano.</summary>
+    [Parameter] public string? Location { get; set; }
+}

@@ -1,0 +1,28 @@
+@inject LibraryChanges Changes
+@{ var deck = Deck; }
+<article class="deck deck-pile @(deck.IsPaused ? "paused" : deck.Total == 0 ? "blank" : "")" @oncontextmenu="e => Changes.OpenMenu(deck, e)" @oncontextmenu:preventDefault @onkeydown="e => Changes.Key(deck, e)">
+    <div class="deck-head"><h2><a href="mazzi/@deck.Id">@deck.Name</a></h2><button type="button" class="folder-tree-more" title="Azioni" aria-label="Azioni per @deck.Name" aria-haspopup="menu" @onclick="e => Changes.OpenMenu(deck, e)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg></button></div>
+    <div class="deck-body">
+        @if (Location is not null) { <a class="collection-location" href="@Library.Url(deck.FolderId)">@Location</a> }
+        @if (deck.Description is not null) { <p class="deck-note" title="@deck.Description">@deck.Description</p> }
+        @if (deck.Total == 0)
+        {
+            <div class="deck-state"><svg class="deck-art" viewBox="0 0 40 48" aria-hidden="true"><path d="M12 8l2-5 23 5-6 32" /><rect x="3" y="9" width="26" height="35" rx="3" /><path d="M16 20v13M9.5 26.5h13" /></svg><p><strong>Ancora nessuna carta</strong><small>Aggiungine una per iniziare a studiare</small></p></div>
+        }
+        else if (deck.IsPaused) { <p class="deck-done">In pausa</p><p class="deck-note">Fuori dallo studio di oggi · @deck.Total in totale</p> }
+        else if (deck.Due > 0) { <p class="deck-count"><strong>@deck.Due</strong> da ripassare</p><p class="deck-note">@New · @deck.Total in totale</p> }
+        else if (deck.New > 0) { <p class="deck-count"><strong>@deck.New</strong> @(deck.New == 1 ? "nuova" : "nuove")</p><p class="deck-note">Nessuna carta da ripassare · @deck.Total in totale</p> }
+        else { <p class="deck-done">Per oggi hai finito</p><p class="deck-note">Nessuna carta da ripassare · @deck.Total in totale</p> }
+    </div>
+    @if (deck.IsPaused && deck.Total > 0) { <button type="button" class="secondary" disabled="@Busy" @onclick="() => Resume.InvokeAsync(deck)">Riprendi</button> }
+    else if (deck.ToStudy > 0) { <a class="button primary" href="studia/@deck.Id">Studia @deck.ToStudy @(deck.ToStudy == 1 ? "carta" : "carte")</a> }
+    else { <a class="button @(deck.Total == 0 ? "primary" : "secondary")" href="mazzi/@deck.Id">Aggiungi carte</a> }
+</article>
+@code {
+    [Parameter, EditorRequired] public Deck Deck { get; set; } = null!;
+    /// <summary>La cartella, da mostrare solo negli elenchi che le mescolano.</summary>
+    [Parameter] public string? Location { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<Deck> Resume { get; set; }
+    private string New => Deck.New switch { 0 => "Nessuna nuova", 1 => "1 nuova", var n => $"{n} nuove" };
+}

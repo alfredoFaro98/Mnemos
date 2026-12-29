@@ -1,7 +1,10 @@
 using System.Text.Json;
 namespace Mnemos.Services;
 
-public sealed record Quiz(int Id, string Name, string? Description, int Questions, int? FolderId, int? LastPercent, bool InProgress);
+public sealed record Quiz(int Id, string Name, string? Description, int Questions, int? FolderId, decimal? LastScore, int LastMax, bool InProgress)
+{
+    public int? LastPercent => LastScore is { } score ? QuizResult.PercentOf(score, LastMax) : null;
+}
 /// <summary>Correct contiene le posizioni delle risposte giuste, da 0. Con IsMultiple se ne possono scegliere più di una.</summary>
 public sealed record Question(int Id, string Text, IReadOnlyList<string> Options, IReadOnlyList<int> Correct, bool IsMultiple, string? Explanation, string? Tags, bool LastWrong = false)
 {
