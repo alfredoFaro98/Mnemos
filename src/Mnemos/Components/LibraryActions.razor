@@ -1,0 +1,131 @@
+@inherits AppPage
+@implements IDisposable
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@* Menu contestuale di cartelle, mazzi e quiz, comune all'albero e ai riquadri. Aspetto e voci seguono Papers. *@
+@if (menu is not null)
+{
+    <div class="menu-backdrop" @onclick="Close" @oncontextmenu="Close" @oncontextmenu:preventDefault></div>
+    <div class="folder-context-menu" role="menu" tabindex="-1" aria-label="Azioni per @ItemName" @ref="menuElement" @onkeydown="MenuKey" style="@Position">
+        <div class="context-menu-heading">@ItemName</div>
+        @if (menu.Folder is { } folder)
+        {
+            <button type="button" role="menuitem" @onclick="() => GoTo(Library.Url(folder.Id))"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h6l3 3h9v13H3z" /></svg>Apri</button>
+            <button type="button" role="menuitem" @onclick="() => Ask(Mode.NewFolder)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Nuova sottocartella</button>
+            <button type="button" role="menuitem" @onclick="@(() => GoTo(Library.Url(folder.Id) + "?nuovo=mazzo"))"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v9M3 9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>Nuovo mazzo qui</button>
+            <button type="button" role="menuitem" @onclick="@(() => GoTo(Library.Url(folder.Id) + "?nuovo=quiz"))"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v3H9zM15 4.5h3a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1h3M8.5 13.5l2.5 2.5 4.5-5" /></svg>Nuovo quiz qui</button>
+        }
+        else if (menu.Quiz is { } quiz)
+        {
+            <button type="button" role="menuitem" @onclick="@(() => GoTo($"quiz/{quiz.Id}"))"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v3H9zM15 4.5h3a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1h3M8.5 13.5l2.5 2.5 4.5-5" /></svg>Apri</button>
+        }
+        else
+        {
+            <button type="button" role="menuitem" @onclick="@(() => GoTo($"mazzi/{menu.Deck!.Id}"))"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v9M3 9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>Apri</button>
+            <button type="button" role="menuitem" disabled="@(menu.Deck!.ToStudy == 0)" @onclick="@(() => GoTo($"studia/{menu.Deck!.Id}"))"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>Studia</button>
+        }
+        <div role="separator"></div>
+        <button type="button" role="menuitem" @onclick="() => Ask(Mode.Rename)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19zM14 7l3 3" /></svg>Rinomina<kbd>F2</kbd></button>
+        <button type="button" role="menuitem" @onclick="() => Ask(Mode.Move)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h6l3 3h9v13H3zM7 14h10m-3-3 3 3-3 3" /></svg>Sposta…</button>
+        @if (menu.Deck is { } paused) { <button type="button" role="menuitem" @onclick="() => PauseAsync(paused)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="@(paused.IsPaused ? "M7 4v16l13-8z" : "M8 5v14M16 5v14")" /></svg>@(paused.IsPaused ? "Riprendi" : "Metti in pausa")</button> }
+        <div role="separator"></div>
+        <button type="button" role="menuitem" class="context-menu-delete" disabled="@(menu.Folder is not null && !FolderEmpty)" title="@(menu.Folder is not null && !FolderEmpty ? "Sposta prima mazzi, quiz e sottocartelle." : null)" @onclick="() => Ask(Mode.Delete)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M5 6l1 15h12l1-15M9 6V3h6v3M10 10v7M14 10v7" /></svg>Elimina</button>
+    </div>
+}
+@if (mode != Mode.None)
+{
+    <dialog class="library-dialog" aria-labelledby="library-dialog-title" @ref="dialogElement" @onkeydown="DialogKey">
+        <form @onsubmit="ConfirmAsync" @onsubmit:preventDefault>
+            <h2 id="library-dialog-title">@DialogTitle</h2>
+            <Notice Error="@Error" />
+            @switch (mode)
+            {
+                case Mode.NewFolder or Mode.Rename:
+                    <label>@(mode == Mode.NewFolder || target!.Folder is not null ? "Nome della cartella" : target.Quiz is not null ? "Nome del quiz" : "Nome del mazzo")<input @bind="name" required maxlength="@(mode == Mode.NewFolder || target!.Folder is not null ? 100 : 120)" autofocus /></label>
+                    break;
+                case Mode.Move:
+                    <label>Dentro a<FolderSelect Library="library!" @bind-Value="parent" Moving="target!.Folder?.Id" /></label>
+                    break;
+                case Mode.Delete:
+                    <p>@(target!.Folder is { } f ? $"Elimini la cartella vuota «{f.Name}»." : target.Quiz is { } q ? $"Elimini il quiz «{q.Name}», le sue {q.Questions} domande e tutti i risultati. Non si può annullare." : $"Elimini il mazzo «{target.Deck!.Name}», le sue {target.Deck.Total} carte e tutti i progressi. Non si può annullare.")</p>
+                    break;
+            }
+            <div class="actions"><button type="button" class="secondary" disabled="@Busy" @onclick="Close">Annulla</button><button class="@(mode == Mode.Delete ? "danger suite-danger-button" : "primary")" disabled="@Busy">@(mode switch { Mode.NewFolder => "Crea cartella", Mode.Rename => "Rinomina", Mode.Move => "Sposta", _ => "Elimina" })</button></div>
+        </form>
+    </dialog>
+}
+@code {
+    private enum Mode { None, NewFolder, Rename, Move, Delete }
+    private LibraryMenu? menu, target;
+    private Mode mode;
+    private Library? library;
+    private bool showMenu, showDialog;
+    private ElementReference menuElement, dialogElement;
+    private string name = "";
+    private int? parent;
+
+    private string ItemName => menu?.Folder?.Name ?? menu?.Deck?.Name ?? menu?.Quiz?.Name ?? "";
+    private bool FolderEmpty => library is not null && !library.HasContents(menu!.Folder!.Id);
+    // Il menu resta dentro la finestra anche se aperto vicino al bordo.
+    private string Position => FormattableString.Invariant($"left:max(8px,min({menu!.X:0}px,calc(100vw - 256px)));top:max(8px,min({menu.Y:0}px,calc(100dvh - 350px)))");
+    private string DialogTitle => mode switch { Mode.NewFolder => $"Nuova cartella in {target!.Folder!.Name}", Mode.Rename => $"Rinomina {Kind}", Mode.Move => $"Sposta {Kind}", _ => $"Elimina {Kind}" };
+    private string Kind => target!.Folder is not null ? "cartella" : target.Quiz is not null ? "quiz" : "mazzo";
+
+    protected override void OnInitialized() => Changes.MenuRequested += OnMenuRequested;
+    public void Dispose() => Changes.MenuRequested -= OnMenuRequested;
+    private void OnMenuRequested(LibraryMenu request) => _ = InvokeAsync(async () =>
+    {
+        Close();
+        if (await RunAsync(async () => library = await Library.LoadAsync(Store, UserId)))
+        {
+            menu = request;
+            if (request.Rename) Ask(Mode.Rename); else showMenu = true;
+        }
+        StateHasChanged();
+    });
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (showMenu) { showMenu = false; await JS.InvokeVoidAsync("mnemos.focusMenu", menuElement); }
+        if (showDialog) { showDialog = false; await JS.InvokeVoidAsync("mnemos.showDialog", dialogElement); }
+    }
+    private void Close() => (menu, target, mode, Error) = (null, null, Mode.None, null);
+    private async Task PauseAsync(Deck deck)
+    {
+        Close();
+        if (await RunAsync(() => Store.PauseDeckAsync(UserId, deck.Id, !deck.IsPaused))) Changes.Notify();
+    }
+    private void GoTo(string url) { Close(); Nav.NavigateTo(url); }
+    private void MenuKey(KeyboardEventArgs e) { if (e.Key is "Escape" or "Tab") Close(); }
+    private void DialogKey(KeyboardEventArgs e) { if (e.Key == "Escape") Close(); }
+    private void Ask(Mode next)
+    {
+        (target, menu, mode, showDialog) = (menu, null, next, true);
+        name = next == Mode.Rename ? target!.Folder?.Name ?? target.Quiz?.Name ?? target.Deck!.Name : "";
+        parent = target!.Folder is { } folder ? folder.ParentId : target.Quiz is { } quiz ? quiz.FolderId : target.Deck!.FolderId;
+    }
+    private async Task ConfirmAsync()
+    {
+        var (folder, deck, quiz) = (target!.Folder, target.Deck, target.Quiz);
+        var done = await RunAsync(() => (mode, folder) switch
+        {
+            (Mode.NewFolder, { } f) => Store.SaveFolderAsync(UserId, 0, f.Id, name.Trim()),
+            (Mode.Rename, { } f) => Store.SaveFolderAsync(UserId, f.Id, f.ParentId, name.Trim()),
+            (Mode.Move, { } f) => Store.SaveFolderAsync(UserId, f.Id, parent, f.Name),
+            (Mode.Delete, { } f) => Store.DeleteFolderAsync(UserId, f.Id),
+            (Mode.Rename, _) when quiz is not null => Store.SaveQuizAsync(UserId, quiz.Id, quiz.FolderId, name.Trim(), quiz.Description),
+            (Mode.Move, _) when quiz is not null => Store.SaveQuizAsync(UserId, quiz.Id, parent, quiz.Name, quiz.Description),
+            (Mode.Delete, _) when quiz is not null => Store.DeleteQuizAsync(UserId, quiz.Id),
+            (Mode.Rename, _) => Store.SaveDeckAsync(UserId, deck!.Id, deck.FolderId, name.Trim(), deck.Description, deck.NewPerDay),
+            (Mode.Move, _) => Store.SaveDeckAsync(UserId, deck!.Id, parent, deck.Name, deck.Description, deck.NewPerDay),
+            _ => Store.DeleteDeckAsync(UserId, deck!.Id)
+        });
+        if (!done) return;
+        // Se si elimina ciò che si sta guardando, si torna alla cartella che lo conteneva.
+        var here = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0];
+        var gone = mode == Mode.Delete && (here + "/").StartsWith(folder is not null ? $"cartelle/{folder.Id}/" : quiz is not null ? $"quiz/{quiz.Id}/" : $"mazzi/{deck!.Id}/");
+        var up = folder is not null ? folder.ParentId : quiz is not null ? quiz.FolderId : deck!.FolderId;
+        Close();
+        Changes.Notify();
+        if (gone) Nav.NavigateTo(Library.Url(up));
+    }
+}

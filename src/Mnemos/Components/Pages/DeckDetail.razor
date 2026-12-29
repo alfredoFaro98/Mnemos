@@ -1,9 +1,10 @@
 @page "/mazzi/{Id:int}"
 @inherits AppPage
 @rendermode Interactive
+@implements IDisposable
 @inject NavigationManager Nav
-<PageTitle>@(deck?.Name ?? "Mazzo") · Mnemos</PageTitle>
-<a class="back-link" href="/">← Mazzi</a>
+<PageTitle>Mnemos · @(deck?.Name ?? "Mazzo")</PageTitle>
+<a class="back-link" href="@Library.Url(deck?.FolderId)">← @(library?.Find(deck?.FolderId)?.Name ?? "Mazzi")</a>
 @if (deck is null)
 {
     <h1>@(loaded ? "Mazzo non trovato" : "Mazzo")</h1>
@@ -15,6 +16,9 @@ else
         <div><h1>@deck.Name</h1><p class="quiet">@deck.Due da ripassare, @deck.New nuove, @deck.Total in totale</p></div>
         <div class="actions">
             <button type="button" class="secondary" @onclick="ToggleEdit">@(editing ? "Chiudi" : "Modifica mazzo")</button>
+            <button type="button" class="secondary" @onclick="ToggleShare">Condividi</button>
+            <a class="button secondary" href="importa?mazzo=@deck.Id">Importa</a>
+            @if (deck.Total > 0) { <a class="button secondary" href="mazzi/@deck.Id/esporta" download>Esporta</a> }
             @if (deck.Due + deck.New > 0) { <a class="button primary" href="studia/@deck.Id">Studia</a> }
         </div>
     </header>
@@ -25,7 +29,9 @@ else
             <label>Nome<input @bind="name" required maxlength="120" /></label>
             <label class="wide">Descrizione<input @bind="description" maxlength="500" /></label>
             <label>Carte nuove al giorno<input type="number" @bind="newPerDay" min="0" max="999" /></label>
+            <label>Cartella<FolderSelect Library="library!" @bind-Value="folder" /></label>
             <button class="primary" disabled="@Busy">Salva</button>
+            @if (!deck.IsPaused) { <button type="button" class="secondary" disabled="@Busy" @onclick="() => PauseAsync(true)">Metti in pausa</button> }
             @if (!confirming) { <button type="button" class="secondary" @onclick="() => confirming = true">Elimina mazzo</button> }
             else
             {
@@ -33,7 +39,19 @@ else
             }
         </form>
     }
-    <CardsPanel DeckId="deck.Id" Changed="ReloadAsync" />
+    @if (sharing)
+    {
+        <SharePanel Title="Condividi il mazzo" Send="(to, message) => Store.CreateShareAsync(UserId, Id, to, message)" Closed="OnShared">Se accetta, riceve una copia e potrà prendere anche le carte che aggiungerai in seguito. Puoi interromperlo quando vuoi da Condivisioni. I tuoi progressi non si vedono.</SharePanel>
+    }
+    @if (deck.IsPaused)
+    {
+        <div class="notice news"><span>Il mazzo è in pausa: carte e progressi restano salvati, ma non compare tra le cose da studiare.</span><button type="button" class="primary" disabled="@Busy" @onclick="() => PauseAsync(false)">Riprendi</button></div>
+    }
+    @if (news is { Total: > 0 })
+    {
+        <div class="notice news"><span>@(news.Total == 1 ? "C'è una carta nuova" : $"Ci sono {news.Total} carte nuove") nel mazzo di @news.Person.</span><button type="button" class="primary" disabled="@Busy" @onclick="PullAsync">Aggiungi al mio</button></div>
+    }
+    <CardsPanel @key="(deck.Id, pulled)" DeckId="deck.Id" Changed="Reload" />
 }
 @code {
     [Parameter] public int Id { get; set; }
@@ -41,19 +59,60 @@ else
     private bool loaded, editing, confirming;
     private string name = "", description = "";
     private int newPerDay;
-    protected override async Task LoadAsync() { deck = await Store.GetDeckAsync(UserId, Id); loaded = true; }
-    private Task ReloadAsync() => RunAsync(LoadAsync);
+    private int? folder;
+    private Library? library;
+    protected override int? RouteKey => Id;
+    protected override void OnInitialized() => Changes.Changed += OnLibraryChanged;
+    public void Dispose() => Changes.Changed -= OnLibraryChanged;
+    private void OnLibraryChanged() => _ = InvokeAsync(async () =>
+    {
+        if (Busy) return;
+        await RunAsync(LoadAsync);
+        StateHasChanged();
+    });
+    protected override async Task LoadAsync()
+    {
+        library = await Library.LoadAsync(Store, UserId);
+        deck = library.AllDecks.FirstOrDefault(d => d.Id == Id);
+        news = deck is null ? null : await Store.GetNewsAsync(UserId, Id);
+        loaded = true;
+        if (deck?.Id != shownId) (editing, confirming, sharing, shownId) = (false, false, false, deck?.Id);
+    }
+    private int? shownId;
+    private DeckNews? news;
+    private bool sharing;
+    private int pulled;
+    private void ToggleShare() => (sharing, editing, Error, Message) = (!sharing, false, null, null);
+    private void OnShared(string? person) => (sharing, Message) = (false, person is null ? null : $"Richiesta inviata a {person}.");
+    private Task PauseAsync(bool paused) => RunAsync(async () =>
+    {
+        await Store.PauseDeckAsync(UserId, Id, paused);
+        await LoadAsync();
+        editing = false;
+        Changes.Notify();
+        if (!paused) Message = "Si ricomincia. Se i ripassi accumulati sono tanti, tornano 20 al giorno.";
+    });
+    private Task PullAsync() => RunAsync(async () =>
+    {
+        var added = await Store.PullNewsAsync(UserId, Id);
+        await LoadAsync();
+        pulled++;
+        Changes.Notify();
+        Message = added == 1 ? "Una carta aggiunta." : $"{added} carte aggiunte.";
+    });
+    private void Reload() => Changes.Notify();
     private void ToggleEdit()
     {
-        (editing, confirming) = (!editing, false);
-        (name, description, newPerDay) = (deck!.Name, deck.Description ?? "", deck.NewPerDay);
+        (editing, confirming, sharing) = (!editing, false, false);
+        (name, description, newPerDay, folder) = (deck!.Name, deck.Description ?? "", deck.NewPerDay, deck.FolderId);
     }
     private Task SaveAsync() => RunAsync(async () =>
     {
-        await Store.SaveDeckAsync(UserId, Id, name.Trim(), string.IsNullOrWhiteSpace(description) ? null : description.Trim(), newPerDay);
+        await Store.SaveDeckAsync(UserId, Id, folder, name.Trim(), string.IsNullOrWhiteSpace(description) ? null : description.Trim(), newPerDay);
         await LoadAsync();
         editing = false;
+        Changes.Notify();
         Message = "Mazzo salvato.";
     });
-    private async Task DeleteAsync() { if (await RunAsync(() => Store.DeleteDeckAsync(UserId, Id))) Nav.NavigateTo("/"); }
+    private async Task DeleteAsync() { var up = deck!.FolderId; if (await RunAsync(() => Store.DeleteDeckAsync(UserId, Id))) { Changes.Notify(); Nav.NavigateTo(Library.Url(up)); } }
 }

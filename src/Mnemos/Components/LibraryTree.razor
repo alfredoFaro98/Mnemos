@@ -1,0 +1,89 @@
+@inherits AppPage
+@rendermode Interactive
+@implements IDisposable
+@inject NavigationManager Nav
+<section class="folder-navigation" aria-label="I tuoi mazzi">
+    <div class="folder-section-head"><a href="/" title="Tutti i mazzi">CARTELLE</a><a class="folder-add" href="@(Library.Url(folderId))?nuovo=cartella" aria-label="Crea cartella" title="Crea cartella"><svg aria-hidden="true"><use href="/suite-ui/icons.svg#plus" /></svg></a></div>
+    @if (library is not null)
+    {
+        if (library.IsEmpty) { <p class="folder-tree-empty">Nessuna cartella</p> }
+        else { @Level(null) }
+    }
+</section>
+@code {
+    private Library? library;
+    private readonly HashSet<int> open = [];
+    private int? folderId, deckId, quizId;
+
+    protected override async Task LoadAsync()
+    {
+        library = await Library.LoadAsync(Store, UserId);
+        Locate();
+    }
+    protected override void OnInitialized()
+    {
+        Nav.LocationChanged += OnLocationChanged;
+        Changes.Changed += Refresh;
+    }
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => Refresh();
+    private void Refresh() => _ = InvokeAsync(async () => { await RunAsync(LoadAsync); StateHasChanged(); });
+
+    private void Locate()
+    {
+        var parts = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Split('/');
+        int? id = parts.Length > 1 && int.TryParse(parts[1], out var value) ? value : null;
+        deckId = parts[0] is "mazzi" or "studia" ? id : null;
+        quizId = parts[0] == "quiz" ? id : null;
+        var next = parts[0] == "cartelle" ? id : library!.AllDecks.FirstOrDefault(d => d.Id == deckId)?.FolderId ?? library.AllQuizzes.FirstOrDefault(q => q.Id == quizId)?.FolderId;
+        // Si apre il percorso verso la pagina corrente, senza riaprire ciò che è stato chiuso restando qui.
+        if (next != folderId) foreach (var folder in library!.Path(next)) open.Add(folder.Id);
+        folderId = next;
+    }
+    private void Toggle(int id) { if (!open.Remove(id)) open.Add(id); }
+    private static string Count(int value) => value == 0 ? "" : value.ToString();
+
+    private RenderFragment Level(int? parent) => @<ul class="folder-tree">
+        @foreach (var folder in library!.FoldersIn(parent))
+        {
+            var expandable = library.HasContents(folder.Id);
+            var expanded = expandable && open.Contains(folder.Id);
+            var selected = deckId is null && quizId is null && folderId == folder.Id;
+            var due = library.ToStudy(folder.Id);
+            <li @key="@($"f{folder.Id}")">
+                <div class="folder-tree-row @(selected ? "selected" : "")" @oncontextmenu="e => Changes.OpenMenu(folder, e)" @oncontextmenu:preventDefault @onkeydown="e => Changes.Key(folder, e)">
+                    @if (expandable) { <button type="button" class="folder-expand" aria-expanded="@(expanded ? "true" : "false")" aria-label="@(expanded ? "Comprimi" : "Espandi") @folder.Name" @onclick="() => Toggle(folder.Id)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button> }
+                    else { <span class="folder-expand-spacer"></span> }
+                    <a class="folder-link" href="@Library.Url(folder.Id)" title="@library.PathName(folder.Id)" aria-current="@(selected ? "page" : null)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h6l3 3h9v13H3z" /></svg><span>@folder.Name</span><small title="Da studiare oggi">@Count(due)</small></a>
+                    <button type="button" class="folder-tree-more" title="Azioni" aria-label="Azioni per @folder.Name" aria-haspopup="menu" @onclick="e => Changes.OpenMenu(folder, e)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg></button>
+                </div>
+                @if (expanded) { @Level(folder.Id) }
+            </li>
+        }
+        @foreach (var deck in library.DecksIn(parent))
+        {
+            <li @key="@($"d{deck.Id}")">
+                <div class="folder-tree-row @(deckId == deck.Id ? "selected" : "") @(deck.IsPaused ? "paused" : "")" @oncontextmenu="e => Changes.OpenMenu(deck, e)" @oncontextmenu:preventDefault @onkeydown="e => Changes.Key(deck, e)">
+                    <span class="folder-expand-spacer"></span>
+                    <a class="folder-link" href="mazzi/@deck.Id" title="@(library.FullName(deck) + (deck.IsPaused ? " (in pausa)" : ""))" aria-current="@(deckId == deck.Id ? "page" : null)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v9M3 9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg><span>@deck.Name</span><small title="Da studiare oggi">@Count(deck.ToStudy)</small></a>
+                    <button type="button" class="folder-tree-more" title="Azioni" aria-label="Azioni per @deck.Name" aria-haspopup="menu" @onclick="e => Changes.OpenMenu(deck, e)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg></button>
+                </div>
+            </li>
+        }
+        @foreach (var quiz in library.QuizzesIn(parent))
+        {
+            <li @key="@($"q{quiz.Id}")">
+                <div class="folder-tree-row @(quizId == quiz.Id ? "selected" : "")" @oncontextmenu="e => Changes.OpenMenu(quiz, e)" @oncontextmenu:preventDefault @onkeydown="e => Changes.Key(quiz, e)">
+                    <span class="folder-expand-spacer"></span>
+                    <a class="folder-link" href="quiz/@quiz.Id" title="@library.FullName(quiz)" aria-current="@(quizId == quiz.Id ? "page" : null)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v3H9zM15 4.5h3a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1h3M8.5 13.5l2.5 2.5 4.5-5" /></svg><span>@quiz.Name</span><small title="Ultimo risultato">@(quiz.LastPercent is { } percent ? $"{percent}%" : "")</small></a>
+                    <button type="button" class="folder-tree-more" title="Azioni" aria-label="Azioni per @quiz.Name" aria-haspopup="menu" @onclick="e => Changes.OpenMenu(quiz, e)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg></button>
+                </div>
+            </li>
+        }
+    </ul>;
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        Changes.Changed -= Refresh;
+    }
+}

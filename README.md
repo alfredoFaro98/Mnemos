@@ -17,13 +17,18 @@ La connessione usa `localhost` e l'autenticazione di Windows; per cambiarla modi
 ## Funzioni
 
 - Mazzi privati per utente, con limite giornaliero di carte nuove.
+- Cartelle annidate, con albero nella barra laterale e carte da studiare per cartella. Si elimina solo una cartella vuota. Lo stesso nome di mazzo può ripetersi in cartelle diverse.
 - Carte con fronte, retro e tag; ricerca in tutti i mazzi.
-- Studio con FSRS-6 e parametri predefiniti. Spazio mostra la risposta, 1-4 la valutano. Il giorno cambia alla mezzanotte del server.
-- Account creati dall'amministratore, password salvate come hash, blocco di 15 minuti dopo cinque tentativi errati.
+- Importazione da JSON, CSV, testo incollato ed esportazioni di testo di Anki, con anteprima. I fronti già presenti nel mazzo vengono saltati; massimo 5000 carte per volta. Esportazione in JSON dalla pagina del mazzo.
+- Studio con FSRS-6 e parametri predefiniti. Al primo voto una carta nuova torna dopo 10 minuti, 1, 2 o 8 giorni. Spazio mostra la risposta, 1-4 la valutano. Il giorno cambia alla mezzanotte del server.
+- Pausa di un mazzo e carte da non mostrare più, senza perdere i progressi. Alla ripresa i ripassi accumulati tornano 20 al giorno, dai più a rischio di essere dimenticati.
+- Quiz indipendenti dai mazzi, nelle stesse cartelle: allenamento o simulazione a tempo, ripresa di un tentativo interrotto, risultati per tag. Gli errori possono diventare carte. Si importano in JSON, come mostrato nella pagina Importa.
+- Condivisione di un mazzo tramite richiesta. Chi accetta riceve una copia indipendente e può prendere le carte aggiunte in seguito all'originale, finché chi l'ha mandato non lo interrompe. I progressi non si condividono.
+- Account creati dagli amministratori, con password provvisoria da cambiare al primo accesso. Ne resta sempre almeno uno attivo. Password salvate come hash, blocco di 15 minuti dopo cinque tentativi errati.
 
 ## Struttura
 
-`Services/Fsrs.cs` contiene l'algoritmo, senza dipendenze. `Services/SqlMnemosStore.cs` chiama le stored procedure, che controllano sempre il proprietario dei dati. `wwwroot/suite-ui` è una copia del kit: le modifiche si fanno in `apollo/ui-kit`.
+`Services/Fsrs.cs` contiene l'algoritmo, senza dipendenze. `Services/CardImport.cs` e `Services/QuizImport.cs` leggono i formati di importazione. `Services/Quiz.cs` contiene lo svolgimento e la correzione dei quiz. `Services/SqlMnemosStore.cs` chiama le stored procedure, che controllano sempre il proprietario dei dati. `wwwroot/suite-ui` è una copia del kit: le modifiche si fanno in `apollo/ui-kit`.
 
 ## Verifica
 
@@ -31,7 +36,7 @@ La connessione usa `localhost` e l'autenticazione di Windows; per cambiarla modi
 dotnet run --project D:\Mnemos\tests\Mnemos.Integration
 ```
 
-Crea un database temporaneo, prova schema, accessi, permessi e ripassi, poi lo elimina.
+Crea un database temporaneo, prova schema, accessi, permessi, ripassi, importazione, cartelle, condivisioni, pausa e quiz, poi lo elimina.
 
 ## Backup e accesso da altri dispositivi
 

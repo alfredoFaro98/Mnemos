@@ -1,0 +1,192 @@
+@page "/quiz/{Id:int}/svolgi"
+@inherits AppPage
+@rendermode Interactive
+@implements IDisposable
+<PageTitle>Mnemos · @(quiz?.Name ?? "Quiz")</PageTitle>
+<div class="study quiz-play">
+    <header class="study-head"><a class="back-link" href="quiz/@Id">← @(quiz?.Name ?? "Quiz")</a>
+        @if (run is not null && result is null)
+        {
+            <span class="quiet">Domanda @(run.Current + 1) di @run.Items.Count@if (run.DeadlineUtc is not null) { <text> · </text><strong class="@(Left.TotalMinutes < 1 ? "hurry" : null)" role="timer">@Clock(Left)</strong> }</span>
+        }
+    </header>
+    <Notice Error="@Error" Message="@Message" />
+    @if (result is not null)
+    {
+        <h1>@(timedOut ? "Tempo scaduto" : "Risultato")</h1>
+        <section class="panel result">
+            <p class="grade"><strong>@result.Percent%</strong><span>@result.Thirtieths/30</span></p>
+            <p class="quiet">@QuizResult.Tally(result.Correct, result.Wrong, result.MaxScore)@(penalty > 0 ? $" · {result.Score:0.##} punti su {result.MaxScore}, tolti {penalty:0.##} per errore" : "")</p>
+            @if (result.Topics.Count > 0) { <ul class="topics">@foreach (var topic in result.Topics) { <li><span>@topic.Tag</span><progress max="@topic.Total" value="@topic.Correct" aria-label="@topic.Tag"></progress><small>@topic.Correct su @topic.Total</small></li> }</ul> }
+            <div class="actions"><a class="button primary" href="quiz/@Id">Torna al quiz</a>@if (Missed.Any() && !exported) { <button type="button" class="secondary" @onclick="ToggleExportAsync">Aggiungi gli errori a un mazzo</button> }</div>
+        </section>
+        @if (exporting && library is not null)
+        {
+            <form class="panel form" @onsubmit="ExportAsync" @onsubmit:preventDefault>
+                <h2>@(Missed.Count() == 1 ? "Una carta da creare" : $"{Missed.Count()} carte da creare")</h2>
+                <label>Mazzo<select @bind="target"><option value="0">Nuovo mazzo</option>@foreach (var deck in library.AllDecks.OrderBy(library.FullName)) { <option value="@deck.Id">@library.FullName(deck)</option> }</select></label>
+                @if (target == 0) { <label class="wide">Nome del nuovo mazzo<input @bind="deckName" required maxlength="120" /></label> }
+                <label class="check"><input type="checkbox" @bind="withOptions" /> Riporta anche le risposte possibili</label>
+                <button class="primary" disabled="@Busy">Crea le carte</button><button type="button" class="secondary" @onclick="() => exporting = false">Annulla</button>
+                <p class="full quiet">Sul fronte va la domanda, sul retro la risposta giusta con la spiegazione.</p>
+            </form>
+        }
+        <h2 class="section-title">Correzione</h2>
+        @foreach (var answer in result.Answers) { <article class="panel question-card" @key="answer.Question.Id">@Card(answer.Question, answer.Item, true)</article> }
+    }
+    else if (run is not null && item is not null && question is not null)
+    {
+        <article class="panel question-card">@Card(question, item, item.Confirmed)</article>
+        <div class="quiz-actions">
+            @if (run.IsExam)
+            {
+                <button type="button" class="secondary" disabled="@(run.Current == 0)" data-hotkey="ArrowLeft" @onclick="() => GoAsync(run.Current - 1)">Precedente</button>
+                @if (run.Current + 1 < run.Items.Count) { <button type="button" class="primary" data-hotkey="Enter" @onclick="() => GoAsync(run.Current + 1)">Avanti</button> }
+                else { <button type="button" class="primary" @onclick="() => confirming = true">Consegna</button> }
+            }
+            else if (!item.Confirmed) { <button type="button" class="primary" data-hotkey="Enter" disabled="@(item.Chosen.Length == 0)" @onclick="ConfirmAsync">Conferma</button> }
+            else { <button type="button" class="primary" data-hotkey="Enter" disabled="@Busy" @onclick="NextAsync">@(run.Current + 1 < run.Items.Count ? "Avanti" : "Vedi il risultato")</button> }
+        </div>
+        @if (run.IsExam)
+        {
+            <nav class="question-map" aria-label="Domande">
+                @for (var i = 0; i < run.Items.Count; i++)
+                {
+                    var n = i;
+                    var done = run.Items[n].Chosen.Length > 0;
+                    <button type="button" class="@(done ? "done" : null)" aria-current="@(n == run.Current ? "step" : null)" aria-label="@($"Domanda {n + 1}{(done ? ", risposta data" : "")}")" @onclick="() => GoAsync(n)">@(n + 1)</button>
+                }
+            </nav>
+            @if (run.Current + 1 < run.Items.Count && !confirming) { <p class="study-extra"><button type="button" class="link" @onclick="() => confirming = true">Consegna adesso</button></p> }
+            @if (confirming) { <div class="panel confirm" role="alert"><span>@(Blank switch { 0 => "Hai risposto a tutte le domande.", 1 => "Una domanda è ancora senza risposta.", _ => $"{Blank} domande sono ancora senza risposta." }) Dopo la consegna non puoi più cambiarle.</span><button type="button" class="primary" disabled="@Busy" @onclick="FinishAsync">Consegna</button><button type="button" class="secondary" @onclick="() => confirming = false">Continua</button></div> }
+        }
+        <p class="keys quiet">I numeri scelgono la risposta, Invio va avanti.</p>
+    }
+    else if (loaded)
+    {
+        <section class="panel empty"><h2>Nessun tentativo in corso</h2><p>Scegli come farlo dalla pagina del quiz.</p><a class="button primary" href="quiz/@Id">Vai al quiz</a></section>
+    }
+    else if (Error is null) { <p class="quiet">Caricamento…</p> }
+</div>
+@code {
+    [Parameter] public int Id { get; set; }
+    private readonly CancellationTokenSource stop = new();
+    private Quiz? quiz;
+    private Library? library;
+    private IReadOnlyList<Question> questions = [];
+    private Dictionary<int, Question> byId = [];
+    private QuizRun? run;
+    private QuizResult? result;
+    private int attemptId, target;
+    private bool loaded, confirming, timedOut, exporting, exported, withOptions, dirty, saving;
+    private string deckName = "";
+    private decimal penalty;
+
+    private QuizItem? item => run is { Items.Count: > 0 } ? run.Items[run.Current] : null;
+    private Question? question => item is null ? null : byId.GetValueOrDefault(item.QuestionId);
+    private TimeSpan Left => run?.DeadlineUtc is { } deadline && deadline > DateTime.UtcNow ? deadline - DateTime.UtcNow : TimeSpan.Zero;
+    private int Blank => run!.Items.Count(i => i.Chosen.Length == 0);
+    private IEnumerable<QuizAnswer> Missed => result!.Answers.Where(a => a.IsCorrect != true);
+    private static string Clock(TimeSpan time) => time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss") : time.ToString(@"m\:ss");
+
+    protected override async Task LoadAsync()
+    {
+        library = await Library.LoadAsync(Store, UserId);
+        quiz = library.AllQuizzes.FirstOrDefault(q => q.Id == Id);
+        if (quiz is not null && await Store.GetOpenAttemptAsync(UserId, Id) is { } open)
+        {
+            questions = await Store.ListQuestionsAsync(UserId, Id);
+            byId = questions.ToDictionary(q => q.Id);
+            (attemptId, run) = (open.Id, QuizRun.Restore(open.State, questions));
+            penalty = run.Penalty;
+            if (run.Items.Count == 0) { await Store.DiscardAttemptAsync(UserId, Id); run = null; }
+            else if (run.DeadlineUtc is not null) _ = WatchClockAsync();
+        }
+        loaded = true;
+    }
+
+    private async Task WatchClockAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            do
+            {
+                await InvokeAsync(async () =>
+                {
+                    if (Left == TimeSpan.Zero && result is null) { timedOut = true; await FinishAsync(); }
+                    StateHasChanged();
+                });
+            }
+            while (result is null && await timer.WaitForNextTickAsync(stop.Token));
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { }
+    }
+    public void Dispose() { stop.Cancel(); stop.Dispose(); }
+
+    private Task ChooseAsync(QuizItem item, Question question, int option) { run!.Choose(item, question, option); return PersistAsync(); }
+    private Task GoAsync(int index) { run!.Current = Math.Clamp(index, 0, run.Items.Count - 1); confirming = false; return PersistAsync(); }
+    private Task ConfirmAsync() { item!.Confirmed = true; return PersistAsync(); }
+    private Task NextAsync() => run!.Current + 1 < run.Items.Count ? GoAsync(run.Current + 1) : FinishAsync();
+
+    // Clic veloci non devono perdere risposte: si salva sempre l'ultimo stato, un salvataggio alla volta.
+    private async Task PersistAsync()
+    {
+        dirty = true;
+        if (saving) return;
+        saving = true;
+        try
+        {
+            while (dirty && result is null) { dirty = false; await Store.SaveAttemptAsync(UserId, attemptId, run!); }
+            Error = null;
+        }
+        catch (UserException ex) { if (result is null) Error = ex.Message; }
+        catch (Exception) { if (result is null) Error = "Non riesco a salvare la risposta. Controlla che SQL Server sia attivo: se continui, l'ultima risposta potrebbe non esserci alla ripresa."; }
+        finally { saving = false; }
+    }
+
+    private Task FinishAsync() => RunAsync(async () =>
+    {
+        var graded = run!.Grade(questions);
+        await Store.FinishAttemptAsync(UserId, attemptId, graded);
+        (result, confirming) = (graded, false);
+        Changes.Notify();
+    });
+
+    private Task ToggleExportAsync() => RunAsync(async () =>
+    {
+        exporting = !exporting;
+        if (!exporting) return;
+        library = await Library.LoadAsync(Store, UserId);
+        (target, deckName) = (0, $"Errori: {quiz!.Name}" is { Length: > 120 } longName ? longName[..120] : $"Errori: {quiz.Name}");
+    });
+    private Task ExportAsync() => RunAsync(async () =>
+    {
+        var cards = Missed.Select(a =>
+        {
+            var front = withOptions ? a.Question.Text + "\n\n" + string.Join("\n", a.Question.Options.Select(o => "– " + o)) : a.Question.Text;
+            var back = a.Question.CorrectText + (a.Question.Explanation is null ? "" : "\n\n" + a.Question.Explanation);
+            // Se con le risposte il fronte non ci sta, resta la sola domanda.
+            return new ImportCard(front.Length > 2000 ? a.Question.Text : front, back.Length > 4000 ? back[..4000] : back, a.Question.Tags);
+        }).ToList();
+        var saved = await Store.ImportAsync(UserId, target, quiz!.FolderId, deckName.Trim(), null, 20, cards);
+        (exporting, exported) = (false, true);
+        Changes.Notify();
+        Message = (saved.Added == 1 ? "Una carta aggiunta" : $"{saved.Added} carte aggiunte") + (saved.Skipped == 0 ? "." : $", {saved.Skipped} c'erano già.");
+    });
+
+    private RenderFragment Card(Question question, QuizItem item, bool reveal) => @<text>
+        <h2 class="question">@question.Text</h2>
+        @if (question.IsMultiple && !reveal) { <p class="quiet">Puoi scegliere più risposte.</p> }
+        <div class="options" role="@(question.IsMultiple ? "group" : "radiogroup")" aria-label="Risposte">
+            @for (var i = 0; i < item.Order.Length; i++)
+            {
+                var (option, key) = (item.Order[i], i + 1);
+                var (chosen, right) = (item.Chosen.Contains(option), question.Correct.Contains(option));
+                <button type="button" role="@(question.IsMultiple ? "checkbox" : "radio")" aria-checked="@(chosen ? "true" : "false")" disabled="@reveal" data-hotkey="@(reveal || key > 9 ? null : key.ToString())" class="option @(reveal && right ? "right" : reveal && chosen ? "wrong" : "")" @onclick="() => ChooseAsync(item, question, option)"><span class="option-key" aria-hidden="true">@(reveal && right ? "✓" : reveal && chosen ? "✗" : key.ToString())</span><span>@question.Options[option]</span>@if (reveal && (chosen || right)) { <small>@(chosen && right ? "Giusta" : chosen ? "La tua risposta" : "Risposta giusta")</small> }</button>
+            }
+        </div>
+        @if (reveal && item.Chosen.Length == 0) { <p class="quiet">Lasciata in bianco.</p> }
+        @if (reveal && question.Explanation is not null) { <p class="explanation">@question.Explanation</p> }
+    </text>;
+}

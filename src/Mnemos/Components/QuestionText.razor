@@ -1,0 +1,10 @@
+@* Le risposte restano chiuse: chi sta per fare il quiz non deve vederle scorrendo l'elenco. *@
+<div class="card-text question-text"><strong>@Question.Text</strong>
+    @if (Question.Tags is not null) { <small>@Question.Tags</small> }
+    <details>
+        <summary>Risposte</summary>
+        <ul class="answers">@for (var i = 0; i < Question.Options.Count; i++) { var right = Question.Correct.Contains(i); <li class="@(right ? "right" : null)"><span class="mark" aria-hidden="true">@(right ? "✓" : "·")</span><span>@Question.Options[i]@if (right) { <span class="visually-hidden"> (corretta)</span> }</span></li> }</ul>
+        @if (Question.Explanation is not null) { <span class="quiet">@Question.Explanation</span> }
+    </details>
+</div>
+@code { [Parameter, EditorRequired] public Question Question { get; set; } = null!; }

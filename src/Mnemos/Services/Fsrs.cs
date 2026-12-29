@@ -11,7 +11,7 @@ public static class Fsrs
         0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796,
         1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542
     ];
-    private static readonly TimeSpan[] LearningSteps = [TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(10)];
+    private static readonly TimeSpan[] LearningSteps = [TimeSpan.FromMinutes(10)];
     private static readonly TimeSpan[] RelearningSteps = [TimeSpan.FromMinutes(10)];
     private const double Retention = 0.9;
     private const int MaximumDays = 36500;
@@ -20,21 +20,8 @@ public static class Fsrs
 
     public static Memory Review(Memory? current, Rating rating, DateTime nowUtc)
     {
-        double stability, difficulty;
-        if (current is null)
-        {
-            stability = ClampStability(W[(int)rating - 1]);
-            difficulty = ClampDifficulty(InitialDifficulty(rating));
-        }
-        else
-        {
-            var days = (int)Math.Floor((nowUtc - current.LastReviewUtc).TotalDays);
-            stability = days < 1
-                ? ShortTermStability(current.Stability, rating)
-                : NextStability(current, rating, Retrievability(current.Stability, days));
-            difficulty = NextDifficulty(current.Difficulty, rating);
-        }
-
+        var stability = StabilityAfter(current, rating, nowUtc);
+        var difficulty = current is null ? ClampDifficulty(InitialDifficulty(rating)) : NextDifficulty(current.Difficulty, rating);
         var state = current?.State ?? CardState.Learning;
         if (state == CardState.Review)
         {
@@ -46,6 +33,8 @@ public static class Fsrs
         var steps = state == CardState.Learning ? LearningSteps : RelearningSteps;
         var step = current?.Step ?? 0;
         if (rating != Rating.Again && step >= steps.Length) return ToReview();
+        // Per le carte nuove solo "Di nuovo" resta in giornata: gli altri voti passano ai giorni calcolati da FSRS (1, 2 e 8 al primo voto).
+        if (state == CardState.Learning && rating == Rating.Hard) return ToReview();
         return rating switch
         {
             Rating.Again => Stay(0, steps[0]),
@@ -55,15 +44,33 @@ public static class Fsrs
         };
 
         Memory Stay(int nextStep, TimeSpan wait) => new(state, nextStep, stability, difficulty, nowUtc + wait, nowUtc);
-        Memory ToReview() => new(CardState.Review, null, stability, difficulty, nowUtc.AddDays(IntervalDays(stability)), nowUtc);
+        Memory ToReview() => new(CardState.Review, null, stability, difficulty, nowUtc.AddDays(Days(rating)), nowUtc);
+
+        // Arrotondando ai giorni, due voti possono dare lo stesso intervallo: ognuno vale almeno un giorno più del precedente, come in Anki.
+        int Days(Rating r)
+        {
+            var days = IntervalDays(StabilityAfter(current, r, nowUtc));
+            // Nel riapprendimento "Difficile" resta in giornata e non fa da riferimento.
+            var first = state == CardState.Relearning ? Rating.Good : Rating.Hard;
+            return r <= first ? days : Math.Min(Math.Max(days, Days(r - 1) + 1), MaximumDays);
+        }
+    }
+
+    private static double StabilityAfter(Memory? current, Rating rating, DateTime nowUtc)
+    {
+        if (current is null) return ClampStability(W[(int)rating - 1]);
+        var days = (int)Math.Floor((nowUtc - current.LastReviewUtc).TotalDays);
+        return days < 1 ? ShortTermStability(current.Stability, rating) : NextStability(current, rating, Retrievability(current.Stability, days));
     }
 
     /// <summary>Attesa in forma breve, per i pulsanti di valutazione.</summary>
     public static string Describe(TimeSpan wait) => wait.TotalMinutes < 60 ? $"{Math.Max(1, (int)Math.Round(wait.TotalMinutes))} min"
         : wait.TotalDays < 1 ? $"{(int)Math.Round(wait.TotalHours)} h"
-        : wait.TotalDays < 30 ? $"{(int)Math.Round(wait.TotalDays)} g"
-        : wait.TotalDays < 365 ? $"{wait.TotalDays / 30.4:0.#} mesi"
-        : $"{wait.TotalDays / 365.25:0.#} anni";
+        : wait.TotalDays < 30 ? Count(Math.Round(wait.TotalDays), "giorno", "giorni")
+        : wait.TotalDays < 365 ? Count(Math.Round(wait.TotalDays / 30.4, 1), "mese", "mesi")
+        : Count(Math.Round(wait.TotalDays / 365.25, 1), "anno", "anni");
+
+    private static string Count(double value, string one, string many) => $"{value:0.#} {(value == 1 ? one : many)}";
 
     private static double Retrievability(double stability, int days) => Math.Pow(1 + Factor * Math.Max(0, days) / stability, Decay);
     private static int IntervalDays(double stability) =>

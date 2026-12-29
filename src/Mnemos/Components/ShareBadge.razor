@@ -1,0 +1,20 @@
+@inherits AppPage
+@implements IDisposable
+@inject NavigationManager Nav
+@if (count > 0) { <span class="nav-count" aria-label="@count in attesa">@count</span> }
+@code {
+    private int count;
+    protected override async Task LoadAsync() => count = await Store.CountSharesAsync(UserId);
+    protected override void OnInitialized()
+    {
+        Nav.LocationChanged += OnLocationChanged;
+        Changes.Changed += Refresh;
+    }
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => Refresh();
+    private void Refresh() => _ = InvokeAsync(async () => { await RunAsync(LoadAsync); StateHasChanged(); });
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        Changes.Changed -= Refresh;
+    }
+}

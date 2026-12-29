@@ -33,6 +33,7 @@ public static class AccountApi
         {
             if (next != confirm) return Results.LocalRedirect("/impostazioni?esito=conferma");
             if ((next ?? "").Length < Accounts.MinPassword) return Results.LocalRedirect("/impostazioni?esito=corta");
+            if (next == current) return Results.LocalRedirect("/impostazioni?esito=uguale");
             try { await SignInAsync(http, await accounts.ChangePasswordAsync(int.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!), current ?? "", next!)); }
             catch (UserException) { return Results.LocalRedirect("/impostazioni?esito=attuale"); }
             return Results.LocalRedirect("/impostazioni?esito=ok");

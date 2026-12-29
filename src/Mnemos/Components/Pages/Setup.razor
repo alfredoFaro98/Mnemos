@@ -3,7 +3,7 @@
 @layout AccessLayout
 @inject IMnemosStore Store
 @inject NavigationManager Nav
-<PageTitle>Primo avvio · Mnemos</PageTitle>
+<PageTitle>Mnemos · Primo avvio</PageTitle>
 <h1>Crea il tuo account</h1>
 <p class="quiet">È il primo avvio: questo account sarà l'amministratore e potrà aggiungere gli altri utenti.</p>
 @if (Errore is not null) { <p class="notice error" role="alert">@(Errore == "conferma" ? "Le due password non coincidono." : $"Controlla i dati: nome utente di almeno 3 caratteri senza spazi, password di almeno {Accounts.MinPassword}.")</p> }

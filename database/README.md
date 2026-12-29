@@ -4,4 +4,4 @@ Motore: SQL Server. I file numerati di questa cartella sono la fonte di tabelle 
 
 Per cambiare lo schema aggiungere `002_nome.sql`, senza modificare gli script già applicati.
 
-Tabelle: Users, Decks, Cards, CardStates (progressi per utente e carta), Reviews (storico completo), SchemaVersions.
+Tabelle: Users, Folders, Decks, Cards, CardStates (progressi per utente e carta), Reviews (storico completo), Shares (richieste di condivisione), Quizzes, Questions, QuizAttempts, QuizAnswers, SchemaVersions.

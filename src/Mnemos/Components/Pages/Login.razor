@@ -3,7 +3,7 @@
 @layout AccessLayout
 @inject IMnemosStore Store
 @inject NavigationManager Nav
-<PageTitle>Accedi · Mnemos</PageTitle>
+<PageTitle>Mnemos · Accedi</PageTitle>
 <h1>Accedi a Mnemos</h1>
 @if (Errore is not null) { <p class="notice error" role="alert">Nome utente o password non corretti. Dopo cinque tentativi errati l'accesso si blocca per 15 minuti.</p> }
 <form method="post" action="/account/accedi">

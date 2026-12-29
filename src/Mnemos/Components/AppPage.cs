@@ -14,6 +14,7 @@ public abstract class AppPage : ComponentBase
     [Inject] protected IMnemosStore Store { get; set; } = null!;
     [Inject] private ILogger<AppPage> Logger { get; set; } = null!;
     [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
+    [Inject] protected LibraryChanges Changes { get; set; } = null!;
     protected int UserId { get; private set; }
     protected string? Error { get; set; }
     protected string? Message { get; set; }
@@ -22,6 +23,17 @@ public abstract class AppPage : ComponentBase
     protected override async Task OnInitializedAsync()
     {
         UserId = int.Parse((await Authentication).User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        loadedKey = RouteKey;
+        await RunAsync(LoadAsync);
+    }
+
+    /// <summary>Il parametro dell'indirizzo da cui dipendono i dati: se cambia, la pagina si ricarica.</summary>
+    protected virtual int? RouteKey => null;
+    private int? loadedKey;
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedKey == RouteKey) return;
+        loadedKey = RouteKey;
         await RunAsync(LoadAsync);
     }
 

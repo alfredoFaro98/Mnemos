@@ -1,9 +1,9 @@
 @page "/studia/{Id:int}"
 @inherits AppPage
 @rendermode Interactive
-<PageTitle>Studio · Mnemos</PageTitle>
+<PageTitle>Mnemos · Studio</PageTitle>
 <div class="study">
-    <header class="study-head"><a class="back-link" href="/">← Mazzi</a>@if (deck is not null) { <span class="quiet">@deck.Due da ripassare · @deck.New nuove</span> }</header>
+    <header class="study-head"><a class="back-link" href="@Library.Url(deck?.FolderId)">← Mazzi</a>@if (deck is not null) { <span class="quiet">@deck.Due da ripassare · @deck.New nuove</span> }</header>
     <h1>@(deck?.Name ?? "Studio")</h1>
     <Notice Error="@Error" />
     @if (card is not null)
@@ -23,14 +23,16 @@
                 }
             </div>
         }
+        <p class="study-extra"><button type="button" class="link" disabled="@Busy" @onclick="SuspendAsync">Non mostrare più questa carta</button></p>
         <p class="keys quiet">Spazio mostra la risposta, i tasti da 1 a 4 la valutano.</p>
     }
     else if (loaded)
     {
         <section class="panel empty">
             @if (deck is null) { <h2>Mazzo non trovato</h2> }
+            else if (deck.IsPaused) { <h2>Mazzo in pausa</h2><p>Per ricominciare a studiarlo, aprilo e premi Riprendi.</p> }
             else { <h2>Finito per oggi</h2><p>@(done switch { 0 => "Non ci sono carte da studiare in questo mazzo.", 1 => "Hai fatto un ripasso.", _ => $"Hai fatto {done} ripassi." })</p> }
-            <a class="button primary" href="/">Torna ai mazzi</a>
+            <a class="button primary" href="@Library.Url(deck?.FolderId)">Torna ai mazzi</a>
         </section>
     }
     else if (Error is null) { <p class="quiet">Caricamento…</p> }
@@ -45,11 +47,13 @@
     private int done;
     private long shownAt;
 
+    protected override int? RouteKey => Id;
     protected override async Task LoadAsync()
     {
         deck = await Store.GetDeckAsync(UserId, Id);
         card = deck is null ? null : await Store.NextCardAsync(UserId, Id, deck.New);
         (revealed, loaded, shownAt) = (false, true, Environment.TickCount64);
+        if (card is null && done > 0) Changes.Notify();
     }
     private void Reveal()
     {
@@ -58,6 +62,12 @@
         revealed = true;
         Option Make(Rating rating, string label) => new(rating, label, Fsrs.Review(card!.Memory, rating, now));
     }
+    private Task SuspendAsync() => RunAsync(async () =>
+    {
+        await Store.SuspendCardAsync(UserId, card!.Id, true);
+        await LoadAsync();
+        Changes.Notify();
+    });
     private async Task RateAsync(Option option)
     {
         if (card is null) return;

@@ -1,0 +1,138 @@
+@page "/importa"
+@inherits AppPage
+@rendermode Interactive
+<PageTitle>Mnemos · Importa</PageTitle>
+<header class="page-head"><div><h1>Importa</h1><p class="quiet">Incolla un mazzo o un quiz, oppure scegli un file: il formato si riconosce da solo. Controlli l'anteprima e poi salvi.</p></div></header>
+<Notice Error="@Error" />
+@if (result is not null)
+{
+    <section class="panel empty">
+        <h2>@(result.Added switch { 0 => "Nessuna carta nuova", 1 => "Una carta importata", _ => $"{result.Added} carte importate" })</h2>
+        @if (result.Skipped > 0) { <p>@(result.Skipped == 1 ? "Una carta era già nel mazzo ed è rimasta com'era." : $"{result.Skipped} carte erano già nel mazzo e sono rimaste com'erano.")</p> }
+        <div class="actions"><a class="button primary" href="mazzi/@result.DeckId">Apri il mazzo</a><button type="button" class="secondary" @onclick="Restart">Importa altro</button></div>
+    </section>
+}
+else if (quiz is not null)
+{
+    <QuizImportPanel Draft="quiz" FileName="@fileName" Library="library!" QuizId="Quiz" FolderId="Cartella" Back="() => quiz = null" />
+}
+else if (draft is null)
+{
+    <form class="panel form" @onsubmit="ReadTextAsync" @onsubmit:preventDefault>
+        <label class="full">Contenuto<textarea class="code" @bind="text" rows="10" maxlength="@MaxText" spellcheck="false" placeholder="@Placeholder"></textarea></label>
+        <button class="primary" disabled="@Busy">Mostra anteprima</button>
+        <label class="file">Oppure un file .json, .csv, .tsv o .txt<InputFile OnChange="ReadFileAsync" accept=".json,.csv,.tsv,.txt" disabled="@Busy" /></label>
+    </form>
+    <section class="panel formats">
+        <h2>Formati</h2>
+        <h3>Mazzo in JSON</h3>
+        <pre>@JsonExample</pre>
+        <h3>Mazzo a righe</h3>
+        <pre>@RowsExample</pre>
+        <p class="quiet">Una carta per riga: fronte, retro e, se vuoi, tag. Il separatore può essere punto e virgola, tabulazione o virgola. Funzionano anche i CSV di Excel e i mazzi esportati da Anki come testo.</p>
+        <h3>Quiz in JSON</h3>
+        <pre>@QuizExample</pre>
+        <p class="quiet">"corretta" è il numero della risposta giusta, partendo da 1. Se sono più di una scrivi [1, 3]. Per un vero o falso basta "corretta": true, senza risposte.</p>
+    </section>
+}
+else
+{
+    <form class="panel form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <h2>@(draft.Cards.Count switch { 0 => "Nessuna carta valida", 1 => "Una carta pronta", _ => $"{draft.Cards.Count} carte pronte" })</h2>
+        <label>Destinazione<select @bind="target"><option value="0">Nuovo mazzo</option>@foreach (var deck in library!.AllDecks.OrderBy(library.FullName)) { <option value="@deck.Id">@library.FullName(deck)</option> }</select></label>
+        @if (target == 0)
+        {
+            <label class="wide">Nome del nuovo mazzo<input @bind="name" required maxlength="120" /></label>
+            <label>Cartella<FolderSelect Library="library!" @bind-Value="folder" /></label>
+            <label>Carte nuove al giorno<input type="number" @bind="newPerDay" min="0" max="999" /></label>
+        }
+        <button class="primary" disabled="@(Busy || draft.Cards.Count == 0)">@(draft.Cards.Count == 1 ? "Importa una carta" : $"Importa {draft.Cards.Count} carte")</button>
+        <button type="button" class="secondary" @onclick="() => draft = null">Indietro</button>
+    </form>
+    @if (draft.Duplicates > 0) { <p class="notice">@(draft.Duplicates == 1 ? "Una carta ripetuta" : $"{draft.Duplicates} carte ripetute") con lo stesso fronte: tengo la prima.</p> }
+    @if (draft.Problems.Count > 0)
+    {
+        <div class="notice error" role="alert"><strong>@(draft.Problems.Count == 1 ? "Una carta non verrà importata" : $"{draft.Problems.Count} carte non verranno importate")</strong>
+            <ul>@foreach (var problem in draft.Problems.Take(20)) { <li>@problem</li> }</ul>
+            @if (draft.Problems.Count > 20) { <span>E altre @(draft.Problems.Count - 20).</span> }</div>
+    }
+    @if (draft.Cards.Count > 0)
+    {
+        <ul class="card-list panel">@foreach (var card in draft.Cards.Take(Preview)) { <li><div class="card-text"><strong>@card.Front</strong><span>@card.Back</span>@if (card.Tags is not null) { <small>@card.Tags</small> }</div></li> }</ul>
+        @if (draft.Cards.Count > Preview) { <p class="quiet more">Qui vedi le prime @Preview; verranno importate tutte.</p> }
+    }
+}
+@code {
+    private const int Preview = 50;
+    public const int MaxText = 500_000;
+    private const string Placeholder = "Che porta usa HTTPS? ; 443 ; porte";
+    private const string RowsExample = "Che porta usa HTTPS? ; 443 ; porte\nLivello OSI del routing? ; Livello 3, rete ; osi";
+    private const string JsonExample = """
+        {
+          "nome": "Reti",
+          "nuoveAlGiorno": 20,
+          "carte": [
+            { "fronte": "Che porta usa HTTPS?", "retro": "443", "tag": "porte" }
+          ]
+        }
+        """;
+    private const string QuizExample = """
+        {
+          "tipo": "quiz",
+          "nome": "Quiz reti",
+          "domande": [
+            {
+              "domanda": "Che porta usa HTTPS?",
+              "risposte": ["80", "443", "22"],
+              "corretta": 2,
+              "spiegazione": "La 80 è di HTTP, la 22 di SSH.",
+              "tag": "porte"
+            }
+          ]
+        }
+        """;
+    [SupplyParameterFromQuery] public int? Quiz { get; set; }
+    private QuizDraft? quiz;
+    private string? fileName;
+    [SupplyParameterFromQuery] public int? Mazzo { get; set; }
+    [SupplyParameterFromQuery] public int? Cartella { get; set; }
+    private Library? library;
+    private int? folder;
+    private ImportDraft? draft;
+    private ImportResult? result;
+    private string text = "", name = "";
+    private int target, newPerDay = 20;
+
+    protected override async Task LoadAsync() => library = await Library.LoadAsync(Store, UserId);
+    private Task ReadTextAsync() => RunAsync(() => { Read(text, null); return Task.CompletedTask; });
+    private void Read(string content, string? file)
+    {
+        (fileName, quiz) = (file, QuizImport.TryParse(content));
+        if (quiz is null) Show(CardImport.Parse(content), file);
+    }
+    private Task ReadFileAsync(InputFileChangeEventArgs e) => RunAsync(async () =>
+    {
+        if (e.File.Size > CardImport.MaxFileBytes) throw new UserException("Il file supera i 5 MB. Dividilo in più parti.");
+        using var memory = new MemoryStream();
+        await using (var stream = e.File.OpenReadStream(CardImport.MaxFileBytes)) await stream.CopyToAsync(memory);
+        Read(CardImport.Decode(memory.ToArray()), Path.GetFileNameWithoutExtension(e.File.Name));
+    });
+    private void Show(ImportDraft next, string? fileName)
+    {
+        draft = next;
+        name = next.Name ?? fileName ?? "";
+        if (name.Length > 120) name = name[..120];
+        newPerDay = next.NewPerDay ?? 20;
+        folder = library!.Find(Cartella)?.Id;
+        // Il mazzo da cui si è partiti, oppure quello con lo stesso nome nella cartella di partenza.
+        target = library.AllDecks.FirstOrDefault(d => d.Id == Mazzo)?.Id
+            ?? library.AllDecks.FirstOrDefault(d => d.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && (folder is null || d.FolderId == folder))?.Id ?? 0;
+    }
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        var description = draft!.Description is { Length: > 500 } long_ ? long_[..500] : draft.Description;
+        result = await Store.ImportAsync(UserId, target, folder, name.Trim(), string.IsNullOrWhiteSpace(description) ? null : description, newPerDay, draft.Cards);
+        Changes.Notify();
+    });
+    private async Task Restart() { (draft, result, text) = (null, null, ""); await RunAsync(LoadAsync); }
+}

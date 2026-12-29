@@ -1,0 +1,33 @@
+@inherits AppPage
+<form class="panel form" @onsubmit="SendAsync" @onsubmit:preventDefault>
+    <h2>@Title</h2>
+    <Notice Error="@Error" />
+    @if (peers is { Count: 0 }) { <p class="full quiet">Non ci sono altri utenti attivi. Un amministratore può aggiungerli dalla pagina Utenti.</p> }
+    else if (peers is not null)
+    {
+        <label>Con chi<select @bind="shareWith" required>@foreach (var peer in peers) { <option value="@peer.Id">@peer.DisplayName (@peer.UserName)</option> }</select></label>
+        <label class="wide">Messaggio<input @bind="message" maxlength="300" placeholder="Facoltativo" /></label>
+        <button class="primary" disabled="@Busy">Invia richiesta</button>
+        <p class="full quiet">@ChildContent</p>
+    }
+    <button type="button" class="secondary" @onclick="() => Closed.InvokeAsync(null)">Chiudi</button>
+</form>
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public Func<int, string?, Task> Send { get; set; } = null!;
+    /// <summary>Riceve il nome di chi ha ricevuto la richiesta, o null se si chiude senza inviare.</summary>
+    [Parameter] public EventCallback<string?> Closed { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private IReadOnlyList<Peer>? peers;
+    private int shareWith;
+    private string message = "";
+    protected override async Task LoadAsync()
+    {
+        peers = await Store.ListPeersAsync(UserId);
+        shareWith = peers.FirstOrDefault()?.Id ?? 0;
+    }
+    private async Task SendAsync()
+    {
+        if (await RunAsync(() => Send(shareWith, string.IsNullOrWhiteSpace(message) ? null : message.Trim()))) await Closed.InvokeAsync(peers!.First(p => p.Id == shareWith).DisplayName);
+    }
+}

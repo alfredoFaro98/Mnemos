@@ -1,0 +1,134 @@
+@page "/quiz/{Id:int}"
+@using System.Globalization
+@inherits AppPage
+@rendermode Interactive
+@implements IDisposable
+@inject NavigationManager Nav
+<PageTitle>Mnemos · @(quiz?.Name ?? "Quiz")</PageTitle>
+<a class="back-link" href="@Library.Url(quiz?.FolderId)">← @(library?.Find(quiz?.FolderId)?.Name ?? "Mazzi")</a>
+@if (quiz is null)
+{
+    <h1>@(library is null ? "Quiz" : "Quiz non trovato")</h1>
+    <Notice Error="@Error" />
+}
+else
+{
+    <header class="page-head">
+        <div><h1>@quiz.Name</h1><p class="quiet">@(questions.Count == 1 ? "1 domanda" : $"{questions.Count} domande")@(quiz.Description is null ? "" : " · " + quiz.Description)</p></div>
+        <div class="actions">
+            <button type="button" class="secondary" @onclick="ToggleEdit">@(editing ? "Chiudi" : "Modifica quiz")</button>
+            <button type="button" class="secondary" @onclick="() => (sharing, editing, Error, Message) = (!sharing, false, null, null)">Condividi</button>
+            <a class="button secondary" href="importa?quiz=@quiz.Id">Importa</a>
+            @if (questions.Count > 0) { <a class="button secondary" href="quiz/@quiz.Id/esporta" download>Esporta</a> }
+        </div>
+    </header>
+    <Notice Error="@Error" Message="@Message" />
+    @if (editing)
+    {
+        <form class="panel form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <label>Nome<input @bind="name" required maxlength="120" /></label>
+            <label class="wide">Descrizione<input @bind="description" maxlength="500" /></label>
+            <label>Cartella<FolderSelect Library="library!" @bind-Value="folder" /></label>
+            <button class="primary" disabled="@Busy">Salva</button>
+            @if (!confirming) { <button type="button" class="secondary" @onclick="() => confirming = true">Elimina quiz</button> }
+            else { <div class="confirm" role="alert"><span>Elimini il quiz, le sue @questions.Count domande e tutti i risultati. Non si può annullare.</span><button type="button" class="danger suite-danger-button" disabled="@Busy" @onclick="DeleteAsync">Elimina definitivamente</button><button type="button" class="secondary" @onclick="() => confirming = false">Annulla</button></div> }
+        </form>
+    }
+    @if (sharing)
+    {
+        <SharePanel Title="Condividi il quiz" Send="(to, message) => Store.CreateQuizShareAsync(UserId, Id, to, message)" Closed="OnShared">Se accetta, riceve una copia con domande e risposte. I tuoi risultati non si vedono.</SharePanel>
+    }
+    @if (quiz.InProgress)
+    {
+        <div class="notice news"><span>Hai un tentativo lasciato a metà.</span><span class="actions"><button type="button" class="secondary" disabled="@Busy" @onclick="DiscardAsync">Abbandona</button><a class="button primary" href="quiz/@quiz.Id/svolgi">Riprendi</a></span></div>
+    }
+    else if (questions.Count > 0)
+    {
+        <form class="panel form quiz-start" @onsubmit="StartAsync" @onsubmit:preventDefault>
+            <fieldset class="full modes"><legend>Come vuoi farlo?</legend>
+                <label class="mode"><input type="radio" name="modo" checked="@(!exam)" @onchange="() => exam = false" /><span><strong>Allenamento</strong><small>Risposta e spiegazione subito, senza fretta</small></span></label>
+                <label class="mode"><input type="radio" name="modo" checked="@exam" @onchange="() => exam = true" /><span><strong>Simulazione</strong><small>Tempo e correzione alla fine, come all'esame</small></span></label>
+            </fieldset>
+            <label>Domande<input type="number" @bind="count" min="1" max="@Available" /></label>
+            @if (exam)
+            {
+                <label>Minuti<input type="number" @bind="minutes" min="0" max="600" title="0 per non avere limiti di tempo" /></label>
+                <label>Punti tolti per errore<select @bind="penalty"><option value="0">Nessuno</option><option value="0.25">0,25</option><option value="0.33">0,33</option><option value="0.5">0,5</option><option value="1">1</option></select></label>
+            }
+            <label class="check"><input type="checkbox" @bind="shuffle" /> Mescola le risposte</label>
+            @if (wrong > 0) { <label class="check"><input type="checkbox" checked="@onlyWrong" @onchange="e => OnlyWrong(e.Value is true)" /> @(wrong == 1 ? "Solo quella sbagliata l'ultima volta" : $"Solo le {wrong} sbagliate l'ultima volta")</label> }
+            <button class="primary" disabled="@Busy">Inizia</button>
+        </form>
+    }
+    @if (attempts.Count > 0)
+    {
+        <section class="attempts"><h2 class="section-title">Ultimi risultati</h2>
+            <ul class="card-list panel">@foreach (var attempt in attempts) { <li @key="attempt.Id"><div class="card-text"><strong>@QuizResult.PercentOf(attempt.Score, attempt.MaxScore)% · @QuizResult.ThirtiethsOf(attempt.Score, attempt.MaxScore)/30</strong><small>@attempt.FinishedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @(attempt.IsExam ? "Simulazione" : "Allenamento") · @QuizResult.Tally(attempt.Correct, attempt.Wrong, attempt.MaxScore)</small></div></li> }</ul>
+        </section>
+    }
+    <QuestionsPanel @key="quiz.Id" QuizId="quiz.Id" Questions="questions" Changed="ReloadAsync" />
+}
+@code {
+    [Parameter] public int Id { get; set; }
+    private Quiz? quiz;
+    private Library? library;
+    private IReadOnlyList<Question> questions = [];
+    private IReadOnlyList<Attempt> attempts = [];
+    private bool editing, confirming, sharing, exam, onlyWrong, shuffle = true;
+    private string name = "", description = "";
+    private int? folder, shownId;
+    private int count, minutes, wrong;
+    // Testo e non decimal: il valore delle opzioni ha il punto, la lingua dell'app può volere la virgola.
+    private string penalty = "0";
+    private int Available => onlyWrong ? wrong : questions.Count;
+
+    protected override int? RouteKey => Id;
+    protected override void OnInitialized() => Changes.Changed += OnLibraryChanged;
+    public void Dispose() => Changes.Changed -= OnLibraryChanged;
+    private void OnLibraryChanged() => _ = InvokeAsync(async () => { if (Busy) return; await RunAsync(LoadAsync); StateHasChanged(); });
+    protected override async Task LoadAsync()
+    {
+        library = await Library.LoadAsync(Store, UserId);
+        quiz = library.AllQuizzes.FirstOrDefault(q => q.Id == Id);
+        var before = questions.Count;
+        questions = quiz is null ? [] : await Store.ListQuestionsAsync(UserId, Id);
+        attempts = quiz is null ? [] : await Store.ListAttemptsAsync(UserId, Id);
+        wrong = questions.Count(q => q.LastWrong);
+        if (quiz?.Id != shownId || before != questions.Count) SetCount();
+        if (quiz?.Id != shownId) (editing, confirming, sharing, exam, shownId) = (false, false, false, false, quiz?.Id);
+    }
+    private void SetCount()
+    {
+        onlyWrong = onlyWrong && wrong > 0;
+        count = Available;
+        // Un minuto e mezzo a domanda è un punto di partenza ragionevole.
+        minutes = (int)Math.Ceiling(count * 1.5);
+    }
+    private void OnlyWrong(bool value) { onlyWrong = value; SetCount(); }
+    private async Task ReloadAsync() { await RunAsync(LoadAsync); Changes.Notify(); }
+    private void OnShared(string? person) => (sharing, Message) = (false, person is null ? null : $"Richiesta inviata a {person}.");
+    private void ToggleEdit()
+    {
+        (editing, confirming, sharing) = (!editing, false, false);
+        (name, description, folder) = (quiz!.Name, quiz.Description ?? "", quiz.FolderId);
+    }
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        await Store.SaveQuizAsync(UserId, Id, folder, name.Trim(), string.IsNullOrWhiteSpace(description) ? null : description.Trim());
+        await LoadAsync();
+        editing = false;
+        Changes.Notify();
+        Message = "Quiz salvato.";
+    });
+    private async Task DeleteAsync()
+    {
+        var up = quiz!.FolderId;
+        if (await RunAsync(() => Store.DeleteQuizAsync(UserId, Id))) { Changes.Notify(); Nav.NavigateTo(Library.Url(up)); }
+    }
+    private Task DiscardAsync() => RunAsync(async () => { await Store.DiscardAttemptAsync(UserId, Id); await LoadAsync(); });
+    private async Task StartAsync()
+    {
+        var run = QuizRun.Create(questions, new(exam, count, minutes, decimal.Parse(penalty, CultureInfo.InvariantCulture), shuffle, onlyWrong), DateTime.UtcNow, Random.Shared);
+        if (await RunAsync(() => Store.StartAttemptAsync(UserId, Id, run))) Nav.NavigateTo($"quiz/{Id}/svolgi");
+    }
+}

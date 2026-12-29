@@ -1,0 +1,12 @@
+<select value="@(Value?.ToString() ?? "")" @onchange="ChangeAsync">
+    <option value="">@Root</option>
+    @foreach (var (id, name) in Library.Choices(Moving)) { <option value="@id">@name</option> }
+</select>
+@code {
+    [Parameter, EditorRequired] public Library Library { get; set; } = null!;
+    [Parameter] public int? Value { get; set; }
+    [Parameter] public EventCallback<int?> ValueChanged { get; set; }
+    [Parameter] public int? Moving { get; set; }
+    [Parameter] public string Root { get; set; } = "Nessuna cartella";
+    private Task ChangeAsync(ChangeEventArgs e) => ValueChanged.InvokeAsync(int.TryParse(e.Value?.ToString(), out var id) ? id : null);
+}

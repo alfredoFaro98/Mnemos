@@ -1,0 +1,100 @@
+@inherits AppPage
+<section class="cards-panel">
+    <Notice Error="@Error" Message="@Message" />
+    @if (open)
+    {
+        <form class="panel form question-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <h2>@(editId == 0 ? "Nuova domanda" : "Modifica domanda")</h2>
+            <label class="full">Domanda<textarea @bind="text" @ref="textInput" required maxlength="2000" rows="2"></textarea></label>
+            <fieldset class="full"><legend>Risposte: spunta quella giusta</legend>
+                @for (var i = 0; i < options.Count; i++)
+                {
+                    var option = options[i];
+                    <div class="option-row" @key="option">
+                        <input type="@(multiple ? "checkbox" : "radio")" name="corretta" checked="@option.Correct" @onchange="e => Mark(option, e.Value is true or not false)" aria-label="Risposta @(i + 1) corretta" />
+                        <input @bind="option.Text" maxlength="1000" placeholder="Risposta @(i + 1)" aria-label="Testo della risposta @(i + 1)" />
+                        <button type="button" class="secondary suite-row-action" data-suite-action="delete" title="Togli risposta" aria-label="Togli la risposta @(i + 1)" disabled="@(options.Count <= 2)" @onclick="() => options.Remove(option)">Togli</button>
+                    </div>
+                }
+                <div class="actions">
+                    <button type="button" class="secondary" disabled="@(options.Count >= Question.MaxOptions)" @onclick="() => options.Add(new())">Aggiungi risposta</button>
+                    <label class="check"><input type="checkbox" checked="@multiple" @onchange="e => SetMultiple(e.Value is true)" /> Se ne possono scegliere più di una</label>
+                </div>
+            </fieldset>
+            <label class="wide">Spiegazione<textarea @bind="explanation" maxlength="2000" rows="2" placeholder="Facoltativa. Si legge dopo aver risposto"></textarea></label>
+            <label>Tag<input @bind="tags" maxlength="300" placeholder="Argomento, facoltativo" /></label>
+            <button class="primary" disabled="@Busy">@(editId == 0 ? "Aggiungi domanda" : "Salva domanda")</button><button type="button" class="secondary" @onclick="() => open = false">Chiudi</button>
+        </form>
+    }
+    else { <div class="section-head"><h2>Domande</h2><button type="button" class="secondary" @onclick="() => Edit(null)">Aggiungi domanda</button></div> }
+    @if (Questions.Count == 0) { <p class="quiet">Il quiz è vuoto. Aggiungi la prima domanda o importane un gruppo in JSON.</p> }
+    else
+    {
+        <ul class="card-list panel">
+            @foreach (var question in Questions.Take(shown))
+            {
+                <li @key="question.Id">
+                    <QuestionText Question="question" />
+                    <div class="actions suite-row-actions">
+                        @if (deleteId == question.Id) { <button type="button" class="danger suite-danger-button" disabled="@Busy" @onclick="() => DeleteAsync(question.Id)">Elimina domanda</button><button type="button" class="secondary" @onclick="() => deleteId = 0">Annulla</button> }
+                        else { <button type="button" class="secondary suite-row-action" data-suite-action="edit" title="Modifica domanda" aria-label="Modifica domanda: @question.Text" @onclick="() => Edit(question)">Modifica</button><button type="button" class="secondary suite-row-action suite-row-action-danger" data-suite-action="delete" title="Elimina domanda" aria-label="Elimina domanda: @question.Text" @onclick="() => deleteId = question.Id">Elimina</button> }
+                    </div>
+                </li>
+            }
+        </ul>
+        @if (Questions.Count > shown) { <div class="pager"><button type="button" class="secondary" @onclick="() => shown += 50">Mostra altre domande</button><span>@shown di @Questions.Count</span></div> }
+    }
+</section>
+@code {
+    private sealed class Option { public string Text { get; set; } = ""; public bool Correct { get; set; } }
+    [Parameter, EditorRequired] public int QuizId { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<Question> Questions { get; set; } = [];
+    [Parameter] public EventCallback Changed { get; set; }
+    private List<Option> options = [];
+    private string text = "", explanation = "", tags = "";
+    private bool open, multiple, focus;
+    private int editId, deleteId, shown = 50;
+    private ElementReference textInput;
+
+    private void Edit(Question? question)
+    {
+        (open, focus, deleteId, Error, Message) = (true, true, 0, null, null);
+        (editId, text, explanation, multiple) = (question?.Id ?? 0, question?.Text ?? "", question?.Explanation ?? "", question?.IsMultiple ?? false);
+        if (question is not null) tags = question.Tags ?? "";
+        options = question is null ? [new(), new(), new(), new()] : [.. question.Options.Select((o, i) => new Option { Text = o, Correct = question.Correct.Contains(i) })];
+    }
+    private void Mark(Option option, bool correct)
+    {
+        if (!multiple) foreach (var other in options) other.Correct = false;
+        option.Correct = correct;
+    }
+    private void SetMultiple(bool value)
+    {
+        multiple = value;
+        // Tornando a una sola risposta resta giusta la prima.
+        if (!value) foreach (var extra in options.Where(o => o.Correct).Skip(1).ToList()) extra.Correct = false;
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focus) return;
+        focus = false;
+        await textInput.FocusAsync();
+    }
+    private async Task SaveAsync()
+    {
+        // Le righe lasciate vuote non contano.
+        var filled = options.Where(o => !string.IsNullOrWhiteSpace(o.Text)).ToList();
+        var question = new Question(editId, text.Trim(), [.. filled.Select(o => o.Text.Trim())], [.. filled.Select((o, i) => (o, i)).Where(x => x.o.Correct).Select(x => x.i)], multiple,
+            string.IsNullOrWhiteSpace(explanation) ? null : explanation.Trim(), string.IsNullOrWhiteSpace(tags) ? null : tags.Trim());
+        if (!await RunAsync(() => Store.SaveQuestionAsync(UserId, QuizId, question))) return;
+        await Changed.InvokeAsync();
+        var added = editId == 0;
+        // Dopo un'aggiunta il modulo resta aperto, con lo stesso tag, per scriverne altre di seguito.
+        if (added) Edit(null); else open = false;
+        Message = added ? "Domanda aggiunta." : "Domanda salvata.";
+    }
+    private async Task DeleteAsync(int id)
+    {
+        if (await RunAsync(() => Store.DeleteQuestionAsync(UserId, id))) { deleteId = 0; await Changed.InvokeAsync(); }
+    }
+}

@@ -1,0 +1,86 @@
+@page "/condivisioni"
+@inherits AppPage
+@rendermode Interactive
+@inject NavigationManager Nav
+<PageTitle>Mnemos · Condivisioni</PageTitle>
+<header class="page-head"><div><h1>Condivisioni</h1><p class="quiet">Chi accetta riceve una copia: ognuno modifica la sua e i progressi restano personali.</p></div></header>
+<Notice Error="@Error" Message="@Message" />
+@if (shares is not null)
+{
+    <h2 class="section-title">Ricevute</h2>
+    @if (!shares.Any(s => s.Incoming)) { <p class="quiet">Nessuna richiesta in attesa.</p> }
+    @foreach (var share in shares.Where(s => s.Incoming))
+    {
+        <article class="panel share" @key="share.Id">
+            <div class="share-head">
+                <div class="card-text"><strong>@share.ItemName</strong><small>Da @share.Person · @(share.IsQuiz ? "Quiz" : "Mazzo") · @Items(share) · @Day(share.CreatedAtUtc)</small></div>
+                @if (openId != share.Id) { <div class="actions"><button type="button" class="secondary" disabled="@Busy" @onclick="() => DeclineAsync(share)">Rifiuta</button><button type="button" class="primary" disabled="@Busy" @onclick="() => OpenAsync(share)">Guarda e accetta</button></div> }
+            </div>
+            @if (share.Message is not null) { <blockquote>@share.Message</blockquote> }
+            @if (openId == share.Id)
+            {
+                @if (share.Description is not null) { <p class="quiet">@share.Description</p> }
+                <ul class="preview">@foreach (var card in preview) { <li><strong>@card.Front</strong>@if (card.Back.Length > 0) { <span>@card.Back</span> }</li> }</ul>
+                @if (share.Items > preview.Count) { <p class="quiet">E altre @(share.Items - preview.Count).</p> }
+                <form class="form plain" @onsubmit="() => AcceptAsync(share)" @onsubmit:preventDefault>
+                    <label class="wide">@(share.IsQuiz ? "Nome del quiz" : "Nome del mazzo")<input @bind="name" required maxlength="120" /></label>
+                    <label>Cartella<FolderSelect Library="library!" @bind-Value="folder" /></label>
+                    <button class="primary" disabled="@Busy">Accetta</button><button type="button" class="secondary" @onclick="() => openId = 0">Chiudi</button>
+                </form>
+            }
+        </article>
+    }
+    <h2 class="section-title">Inviate</h2>
+    @if (shares.All(s => s.Incoming)) { <p class="quiet">Per mandare un mazzo o un quiz a qualcuno, aprilo e premi Condividi.</p> }
+    else
+    {
+        <ul class="card-list panel">
+            @foreach (var share in shares.Where(s => !s.Incoming))
+            {
+                <li @key="share.Id">
+                    <div class="card-text"><strong>@share.ItemName</strong><small>A @share.Person · @(share.IsQuiz ? "Quiz" : "Mazzo") · @Day(share.CreatedAtUtc) · @(share.Status switch { ShareStatus.Pending => "In attesa", ShareStatus.Accepted => share.IsQuiz ? "Accettata" : "Accettata, riceve le carte nuove", _ => "Rifiutata" })</small></div>
+                    <div class="actions"><button type="button" class="secondary" disabled="@Busy" @onclick="() => RemoveAsync(share)">@(share.Status switch { ShareStatus.Pending => "Annulla invio", ShareStatus.Accepted when !share.IsQuiz => "Interrompi aggiornamenti", _ => "Togli dall'elenco" })</button></div>
+                </li>
+            }
+        </ul>
+    }
+}
+@code {
+    private IReadOnlyList<Share>? shares;
+    private IReadOnlyList<ImportCard> preview = [];
+    private Library? library;
+    private int openId;
+    private string name = "";
+    private int? folder;
+
+    protected override async Task LoadAsync() => shares = await Store.ListSharesAsync(UserId);
+    private Task OpenAsync(Share share) => RunAsync(async () =>
+    {
+        library = await Library.LoadAsync(Store, UserId);
+        preview = await Store.PreviewShareAsync(UserId, share.Id);
+        (openId, name, folder) = (share.Id, share.ItemName, null);
+    });
+    private async Task AcceptAsync(Share share)
+    {
+        var id = 0;
+        if (!await RunAsync(async () => id = share.IsQuiz ? await Store.AcceptQuizShareAsync(UserId, share.Id, folder, name.Trim()) : await Store.AcceptShareAsync(UserId, share.Id, folder, name.Trim()))) return;
+        Changes.Notify();
+        Nav.NavigateTo(share.IsQuiz ? $"quiz/{id}" : $"mazzi/{id}");
+    }
+    private Task DeclineAsync(Share share) => ChangeAsync(() => Store.DeclineShareAsync(UserId, share.Id), "Richiesta rifiutata.");
+    private Task RemoveAsync(Share share) => ChangeAsync(() => Store.RemoveShareAsync(UserId, share.Id), share.Status switch
+    {
+        ShareStatus.Pending => "Invio annullato.",
+        ShareStatus.Accepted when !share.IsQuiz => $"{share.Person} tiene la sua copia, ma non riceve più le carte nuove.",
+        _ => "Tolta dall'elenco."
+    });
+    private Task ChangeAsync(Func<Task> action, string message) => RunAsync(async () =>
+    {
+        await action();
+        await LoadAsync();
+        Changes.Notify();
+        Message = message;
+    });
+    private static string Items(Share share) => share.IsQuiz ? (share.Items == 1 ? "1 domanda" : $"{share.Items} domande") : share.Items == 1 ? "1 carta" : $"{share.Items} carte";
+    private static string Day(DateTime utc) => utc.ToLocalTime().ToString("dd/MM/yyyy");
+}

@@ -1,0 +1,59 @@
+@inherits AppPage
+@if (result is not null)
+{
+    <section class="panel empty">
+        <h2>@(result.Added switch { 0 => "Nessuna domanda nuova", 1 => "Una domanda importata", _ => $"{result.Added} domande importate" })</h2>
+        @if (result.Skipped > 0) { <p>@(result.Skipped == 1 ? "Una domanda era già nel quiz ed è rimasta com'era." : $"{result.Skipped} domande erano già nel quiz e sono rimaste com'erano.")</p> }
+        <div class="actions"><a class="button primary" href="quiz/@result.DeckId">Apri il quiz</a><button type="button" class="secondary" @onclick="() => Back.InvokeAsync()">Importa altro</button></div>
+    </section>
+}
+else
+{
+    <Notice Error="@Error" />
+    <form class="panel form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <h2>@(Draft.Questions.Count switch { 0 => "Nessuna domanda valida", 1 => "Quiz: una domanda pronta", _ => $"Quiz: {Draft.Questions.Count} domande pronte" })</h2>
+        <label>Destinazione<select @bind="target"><option value="0">Nuovo quiz</option>@foreach (var quiz in Library.AllQuizzes.OrderBy(Library.FullName)) { <option value="@quiz.Id">@Library.FullName(quiz)</option> }</select></label>
+        @if (target == 0)
+        {
+            <label class="wide">Nome del nuovo quiz<input @bind="name" required maxlength="120" /></label>
+            <label>Cartella<FolderSelect Library="Library" @bind-Value="folder" /></label>
+        }
+        <button class="primary" disabled="@(Busy || Draft.Questions.Count == 0)">@(Draft.Questions.Count == 1 ? "Importa una domanda" : $"Importa {Draft.Questions.Count} domande")</button>
+        <button type="button" class="secondary" @onclick="() => Back.InvokeAsync()">Indietro</button>
+    </form>
+    @if (Draft.Duplicates > 0) { <p class="notice">@(Draft.Duplicates == 1 ? "Una domanda ripetuta" : $"{Draft.Duplicates} domande ripetute"): tengo la prima.</p> }
+    @if (Draft.Problems.Count > 0)
+    {
+        <div class="notice error" role="alert"><strong>@(Draft.Problems.Count == 1 ? "Una domanda non verrà importata" : $"{Draft.Problems.Count} domande non verranno importate")</strong>
+            <ul>@foreach (var problem in Draft.Problems.Take(20)) { <li>@problem</li> }</ul>
+            @if (Draft.Problems.Count > 20) { <span>E altre @(Draft.Problems.Count - 20).</span> }</div>
+    }
+    @if (Draft.Questions.Count > 0) { <ul class="card-list panel">@foreach (var question in Draft.Questions.Take(50)) { <li><QuestionText Question="question" /></li> }</ul> }
+    @if (Draft.Questions.Count > 50) { <p class="quiet more">Qui vedi le prime 50; verranno importate tutte.</p> }
+}
+@code {
+    [Parameter, EditorRequired] public QuizDraft Draft { get; set; } = null!;
+    [Parameter, EditorRequired] public Library Library { get; set; } = null!;
+    [Parameter] public string? FileName { get; set; }
+    [Parameter] public int? QuizId { get; set; }
+    [Parameter] public int? FolderId { get; set; }
+    [Parameter] public EventCallback Back { get; set; }
+    private ImportResult? result;
+    private string name = "";
+    private int target;
+    private int? folder;
+    protected override void OnInitialized()
+    {
+        name = Draft.Name ?? FileName ?? "";
+        if (name.Length > 120) name = name[..120];
+        folder = Library.Find(FolderId)?.Id;
+        target = Library.AllQuizzes.FirstOrDefault(q => q.Id == QuizId)?.Id
+            ?? Library.AllQuizzes.FirstOrDefault(q => q.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && (folder is null || q.FolderId == folder))?.Id ?? 0;
+    }
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        var description = Draft.Description is { Length: > 500 } text ? text[..500] : Draft.Description;
+        result = await Store.ImportQuizAsync(UserId, target, folder, name.Trim(), description, Draft.Questions);
+        Changes.Notify();
+    });
+}

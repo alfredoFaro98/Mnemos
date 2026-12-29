@@ -1,8 +1,9 @@
 @page "/impostazioni"
-<PageTitle>Impostazioni · Mnemos</PageTitle>
+<AuthorizeView Context="account">@if (account.User.HasClaim(Accounts.MustChangeClaim, "1")) { <p class="notice" role="status">Prima di continuare scegli una password tua: quella attuale la conosce anche chi ti ha creato l'account.</p> }</AuthorizeView>
+<PageTitle>Mnemos · Impostazioni</PageTitle>
 <header class="page-head"><div><h1>Impostazioni</h1><AuthorizeView><p class="quiet">Hai effettuato l'accesso come @context.User.Identity!.Name.</p></AuthorizeView></div>
     <form method="post" action="/account/esci"><AntiforgeryToken /><button class="secondary">Esci</button></form></header>
-@if (Esito is not null) { <p class="notice @(Esito == "ok" ? "" : "error")" role="alert">@(Esito switch { "ok" => "Password aggiornata.", "conferma" => "Le due nuove password non coincidono.", "corta" => $"La nuova password deve avere almeno {Accounts.MinPassword} caratteri.", _ => "La password attuale non è corretta." })</p> }
+@if (Esito is not null) { <p class="notice @(Esito == "ok" ? "" : "error")" role="alert">@(Esito switch { "ok" => "Password aggiornata.", "conferma" => "Le due nuove password non coincidono.", "corta" => $"La nuova password deve avere almeno {Accounts.MinPassword} caratteri.", "uguale" => "La nuova password deve essere diversa da quella attuale.", _ => "La password attuale non è corretta." })</p> }
 <section class="panel settings"><h2>Tema</h2><div class="choices">
     <label><input type="radio" name="theme" value="light" data-setting="theme" /> Chiaro</label>
     <label><input type="radio" name="theme" value="dark" data-setting="theme" /> Scuro</label></div></section>
