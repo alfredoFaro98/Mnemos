@@ -29,7 +29,7 @@ else
             @if (!confirming) { <button type="button" class="secondary" @onclick="() => confirming = true">Elimina mazzo</button> }
             else
             {
-                <div class="confirm" role="alert"><span>Elimini il mazzo, le sue @deck.Total carte e tutti i progressi. Non si può annullare.</span><button type="button" class="danger" disabled="@Busy" @onclick="DeleteAsync">Elimina definitivamente</button><button type="button" class="secondary" @onclick="() => confirming = false">Annulla</button></div>
+                <div class="confirm" role="alert"><span>Elimini il mazzo, le sue @deck.Total carte e tutti i progressi. Non si può annullare.</span><button type="button" class="danger suite-danger-button" disabled="@Busy" @onclick="DeleteAsync">Elimina definitivamente</button><button type="button" class="secondary" @onclick="() => confirming = false">Annulla</button></div>
             }
         </form>
     }

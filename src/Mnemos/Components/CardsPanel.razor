@@ -25,14 +25,14 @@
                 {
                     <li @key="card.Id">
                         <div class="card-text"><strong>@card.Front</strong><span>@card.Back</span><small>@(DeckId is null ? card.DeckName + " · " : "")@When(card.DueUtc)@(card.Tags is null ? "" : " · " + card.Tags)</small></div>
-                        <div class="actions">
+                        <div class="actions suite-row-actions">
                             @if (deleteId == card.Id)
                             {
-                                <button type="button" class="danger" disabled="@Busy" @onclick="() => DeleteAsync(card.Id)">Elimina con i progressi</button><button type="button" class="secondary" @onclick="() => deleteId = 0">Annulla</button>
+                                <button type="button" class="danger suite-danger-button" disabled="@Busy" @onclick="() => DeleteAsync(card.Id)">Elimina con i progressi</button><button type="button" class="secondary" @onclick="() => deleteId = 0">Annulla</button>
                             }
                             else
                             {
-                                <button type="button" class="secondary" @onclick="() => EditAsync(card)">Modifica</button><button type="button" class="secondary" @onclick="() => deleteId = card.Id">Elimina</button>
+                                <button type="button" class="secondary suite-row-action" @onclick="() => EditAsync(card)" data-suite-action="edit" title="Modifica carta" aria-label="Modifica carta: @card.Front">Modifica</button><button type="button" class="secondary suite-row-action suite-row-action-danger" @onclick="() => deleteId = card.Id" data-suite-action="delete" title="Elimina carta" aria-label="Elimina carta: @card.Front">Elimina</button>
                             }
                         </div>
                     </li>

@@ -21,13 +21,13 @@
                 <div class="card-text"><strong>@user.DisplayName</strong><small>@user.UserName · @(user.IsAdmin ? "Amministratore" : user.IsActive ? "Attivo" : "Disattivato")</small></div>
                 @if (!user.IsAdmin)
                 {
-                    <div class="actions">
+                    <div class="actions suite-row-actions">
                         @if (resetId == user.Id)
                         {
                             <form class="search-row" @onsubmit="() => ResetAsync(user)" @onsubmit:preventDefault><input type="password" @bind="reset" required minlength="@Accounts.MinPassword" aria-label="Nuova password per @user.DisplayName" placeholder="Nuova password" autocomplete="new-password" /><button class="primary" disabled="@Busy">Salva</button><button type="button" class="secondary" @onclick="() => resetId = 0">Annulla</button></form>
                         }
-                        else { <button type="button" class="secondary" @onclick="() => (resetId, reset) = (user.Id, string.Empty)">Reimposta password</button> }
-                        <button type="button" class="secondary" disabled="@Busy" @onclick="() => ToggleAsync(user)">@(user.IsActive ? "Disattiva" : "Riattiva")</button>
+                        else { <button type="button" class="secondary suite-row-action" @onclick="() => (resetId, reset) = (user.Id, string.Empty)" data-suite-action="key" title="Reimposta password" aria-label="Reimposta password per @user.DisplayName">Reimposta password</button> }
+                        <button type="button" class="secondary suite-row-action" disabled="@Busy" @onclick="() => ToggleAsync(user)" data-suite-action="power" title="Attiva o disattiva utente" aria-label="Attiva o disattiva @user.DisplayName">@(user.IsActive ? "Disattiva" : "Riattiva")</button>
                     </div>
                 }
             </li>
