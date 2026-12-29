@@ -1,0 +1,211 @@
+@inherits AppPage
+@implements IDisposable
+@inject NavigationManager Nav
+<PageTitle>Mnemos · @Title</PageTitle>
+@if (Id is not null && library is not null)
+{
+    <nav class="breadcrumbs" aria-label="Percorso cartella"><a href="/">Libreria</a>@foreach (var step in library.Path(Id)) { <span aria-hidden="true">/</span>@if (step.Id == Id) { <span aria-current="page">@step.Name</span> } else { <a href="@Library.Url(step.Id)">@step.Name</a> } }</nav>
+}
+<header class="page-head">
+    <div><h1>@Title</h1>@if (Found) { <p class="quiet">@Summary</p> }</div>
+    @if (Found)
+    {
+        <div class="actions">
+            @if (Id is not null) { <button type="button" class="secondary" @onclick="() => Show(Panel.Manage)">Gestisci cartella</button> }
+            @if (IsDecks) { <a class="button secondary" href="carte">Cerca carte</a> }
+            <a class="button secondary" href="importa@(Id is null ? "" : $"?cartella={Id}")">Importa</a>
+            @if (!IsCollection) { <button type="button" class="secondary" @onclick="() => Show(Panel.Folder)">Nuova cartella</button> }
+            @if (!IsDecks) { <button type="button" class="primary" @onclick="() => Show(Panel.Quiz)">Nuovo quiz</button> }
+            @if (!IsQuizzes) { <button type="button" class="primary" @onclick="() => Show(Panel.Deck)">Nuovo mazzo</button> }
+        </div>
+    }
+</header>
+<Notice Error="@Error" Message="@Message" />
+@if (panel == Panel.Folder)
+{
+    <form class="panel form" @onsubmit="AddFolderAsync" @onsubmit:preventDefault>
+        <label>Nome della cartella<input @bind="name" @ref="firstInput" required maxlength="100" placeholder="Per esempio una materia" /></label>
+        <button class="primary" disabled="@Busy">Crea cartella</button><button type="button" class="secondary" @onclick="() => Show(Panel.None)">Annulla</button>
+    </form>
+}
+else if (panel == Panel.Deck)
+{
+    <form class="panel form" @onsubmit="AddDeckAsync" @onsubmit:preventDefault>
+        <label>Nome<input @bind="name" @ref="firstInput" required maxlength="120" /></label>
+        <label class="wide">Descrizione<input @bind="description" maxlength="500" placeholder="Facoltativa" /></label>
+        <label>Carte nuove al giorno<input type="number" @bind="newPerDay" min="0" max="999" /></label>
+        <button class="primary" disabled="@Busy">Crea mazzo</button><button type="button" class="secondary" @onclick="() => Show(Panel.None)">Annulla</button>
+        <p class="full quiet">Hai già le carte in JSON, CSV o testo? <a href="importa@(Id is null ? "" : $"?cartella={Id}")">Importa un mazzo</a>.</p>
+    </form>
+}
+else if (panel == Panel.Quiz)
+{
+    <form class="panel form" @onsubmit="AddQuizAsync" @onsubmit:preventDefault>
+        <label>Nome del quiz<input @bind="name" @ref="firstInput" required maxlength="120" /></label>
+        <label class="wide">Descrizione<input @bind="description" maxlength="500" placeholder="Facoltativa" /></label>
+        <button class="primary" disabled="@Busy">Crea quiz</button><button type="button" class="secondary" @onclick="() => Show(Panel.None)">Annulla</button>
+        <p class="full quiet">Hai già le domande in JSON? <a href="importa@(Id is null ? "" : $"?cartella={Id}")">Importa un quiz</a>.</p>
+    </form>
+}
+else if (panel == Panel.Manage && Found)
+{
+    <form class="panel form" @onsubmit="SaveFolderAsync" @onsubmit:preventDefault>
+        <label>Nome della cartella<input @bind="name" @ref="firstInput" required maxlength="100" /></label>
+        <label>Dentro a<FolderSelect Library="library!" @bind-Value="parent" Moving="Id" Root="Nessuna cartella superiore" /></label>
+        <button class="primary" disabled="@Busy">Salva</button><button type="button" class="secondary" @onclick="() => Show(Panel.None)">Annulla</button>
+        @if (Empty) { <button type="button" class="danger suite-danger-button" disabled="@Busy" @onclick="DeleteFolderAsync">Elimina cartella vuota</button> }
+        else { <p class="full quiet">Per eliminarla, sposta prima mazzi, quiz e sottocartelle.</p> }
+    </form>
+}
+@if (library is null) { if (Error is null) { <p class="quiet">Caricamento…</p> } }
+else if (!Found) { <p class="quiet">Questa cartella non esiste più. <a href="/">Torna alla libreria</a>.</p> }
+else if (Empty)
+{
+    @if (panel is Panel.None or Panel.Manage)
+    {
+        <section class="panel empty">
+            @if (IsDecks) { <h2>Crea il tuo primo mazzo</h2><p>Raccogli le flashcard di un argomento e ripassale un po' ogni giorno. Qui trovi i mazzi di tutte le cartelle.</p> }
+            else if (IsQuizzes) { <h2>Crea il tuo primo quiz</h2><p>Aggiungi domande per allenarti o fare una simulazione a tempo. Qui trovi i quiz di tutte le cartelle.</p> }
+            else if (Id is null) { <h2>La tua libreria inizia qui</h2><p>Crea un mazzo di flashcard o un quiz. Organizzali nelle stesse cartelle, per materia o argomento, oppure importali da un file.</p> }
+            else { <h2>Cartella vuota</h2><p>Crea qui un mazzo, un quiz o una sottocartella. Puoi spostare qui anche i contenuti che hai già creato.</p> }
+            <a class="button secondary" href="importa@(Id is null ? "" : $"?cartella={Id}")">@(IsDecks ? "Importa un mazzo" : IsQuizzes ? "Importa un quiz" : "Importa mazzi o quiz")</a>
+        </section>
+    }
+}
+else
+{
+    @if (!IsCollection && library.FoldersIn(Id).Any())
+    {
+        <div class="folder-cards">
+            @foreach (var folder in library.FoldersIn(Id))
+            {
+                <div class="folder-card" @key="folder.Id" @oncontextmenu="e => Changes.OpenMenu(folder, e)" @oncontextmenu:preventDefault @onkeydown="e => Changes.Key(folder, e)"><a href="@Library.Url(folder.Id)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h6l3 3h9v13H3z" /></svg><span><strong>@folder.Name</strong><small>@Describe(folder.Id)</small></span></a><button type="button" class="folder-tree-more" title="Azioni" aria-label="Azioni per @folder.Name" aria-haspopup="menu" @onclick="e => Changes.OpenMenu(folder, e)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg></button></div>
+            }
+        </div>
+    }
+    <div class="decks">
+        @foreach (var deck in VisibleDecks)
+        {
+            <article class="panel deck @(deck.IsPaused ? "paused" : "")" @key="deck.Id" @oncontextmenu="e => Changes.OpenMenu(deck, e)" @oncontextmenu:preventDefault @onkeydown="e => Changes.Key(deck, e)">
+                <div class="deck-head"><h2><a href="mazzi/@deck.Id">@deck.Name</a> <span class="tag tag-category">Mazzo</span></h2><button type="button" class="folder-tree-more" title="Azioni" aria-label="Azioni per @deck.Name" aria-haspopup="menu" @onclick="e => Changes.OpenMenu(deck, e)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg></button></div>
+                @if (IsCollection) { <a class="collection-location" href="@Library.Url(deck.FolderId)">@Location(deck.FolderId)</a> }
+                @if (deck.Description is not null) { <p class="quiet">@deck.Description</p> }
+                <dl class="counts"><div><dt>Da ripassare</dt><dd>@deck.Due</dd></div><div><dt>Nuove</dt><dd>@deck.New</dd></div><div><dt>Totale</dt><dd>@deck.Total</dd></div></dl>
+                @if (deck.IsPaused) { <button type="button" class="secondary" disabled="@Busy" @onclick="() => ResumeAsync(deck)">In pausa · Riprendi</button> }
+                else if (deck.ToStudy > 0) { <a class="button primary" href="studia/@deck.Id">Studia</a> }
+                else if (deck.Total == 0) { <a class="button secondary" href="mazzi/@deck.Id">Aggiungi carte</a> }
+                else { <p class="done">Finito per oggi</p> }
+            </article>
+        }
+        @foreach (var quiz in VisibleQuizzes)
+        {
+            <article class="panel deck" @key="@($"q{quiz.Id}")" @oncontextmenu="e => Changes.OpenMenu(quiz, e)" @oncontextmenu:preventDefault @onkeydown="e => Changes.Key(quiz, e)">
+                <div class="deck-head"><h2><a href="quiz/@quiz.Id">@quiz.Name</a> <span class="tag tag-category">Quiz</span></h2><button type="button" class="folder-tree-more" title="Azioni" aria-label="Azioni per @quiz.Name" aria-haspopup="menu" @onclick="e => Changes.OpenMenu(quiz, e)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg></button></div>
+                @if (IsCollection) { <a class="collection-location" href="@Library.Url(quiz.FolderId)">@Location(quiz.FolderId)</a> }
+                @if (quiz.Description is not null) { <p class="quiet">@quiz.Description</p> }
+                <dl class="counts"><div><dt>Domande</dt><dd>@quiz.Questions</dd></div><div><dt>Ultimo risultato</dt><dd>@(quiz.LastPercent is { } percent ? $"{percent}%" : "–")</dd></div></dl>
+                @if (quiz.InProgress) { <a class="button primary" href="quiz/@quiz.Id/svolgi">Riprendi</a> }
+                else { <a class="button @(quiz.Questions > 0 ? "primary" : "secondary")" href="quiz/@quiz.Id">@(quiz.Questions > 0 ? "Apri" : "Aggiungi domande")</a> }
+            </article>
+        }
+    </div>
+}
+@code {
+    private enum Panel { None, Folder, Deck, Quiz, Manage }
+    [Parameter] public int? Id { get; set; }
+    [Parameter] public string Collection { get; set; } = "";
+    [SupplyParameterFromQuery] public string? Nuovo { get; set; }
+    private Library? library;
+    private Panel panel;
+    private string? openedFor;
+    private bool focusFirst;
+    private ElementReference firstInput;
+    private string name = "", description = "";
+    private int newPerDay = 20;
+    private int? parent;
+
+    protected override int? RouteKey => Id;
+    protected override void OnInitialized() => Changes.Changed += OnLibraryChanged;
+    public void Dispose() => Changes.Changed -= OnLibraryChanged;
+    // Una modifica fatta dal menu contestuale: si aggiornano i riquadri senza chiudere un modulo aperto.
+    private void OnLibraryChanged() => _ = InvokeAsync(async () =>
+    {
+        if (Busy) return;
+        await RunAsync(async () => library = await Library.LoadAsync(Store, UserId));
+        StateHasChanged();
+    });
+    private bool Found => library is not null && (Id is null || library.Find(Id) is not null);
+    private bool IsDecks => Collection == "mazzi";
+    private bool IsQuizzes => Collection == "quiz";
+    private bool IsCollection => IsDecks || IsQuizzes;
+    private IEnumerable<Deck> VisibleDecks => IsQuizzes ? [] : IsDecks ? library!.AllDecks : library!.DecksIn(Id);
+    private IEnumerable<Quiz> VisibleQuizzes => IsDecks ? [] : IsQuizzes ? library!.AllQuizzes : library!.QuizzesIn(Id);
+    private bool Empty => IsCollection ? !VisibleDecks.Any() && !VisibleQuizzes.Any() : !library!.HasContents(Id);
+    private string Title => IsDecks ? "Mazzi" : IsQuizzes ? "Quiz" : Id is null ? "Libreria" : library?.Find(Id)?.Name ?? "Cartella";
+    private string Summary => IsDecks ? $"Tutti i tuoi mazzi, in tutte le cartelle. {StudySummary}" : IsQuizzes ? "Tutti i tuoi quiz, in tutte le cartelle. Allenati o mettiti alla prova con una simulazione." : library!.IsEmpty ? "Mazzi di flashcard e quiz, in un unico posto." : Describe(Id);
+    private string StudySummary => library!.ToStudy(Id) switch { 0 => "Nessuna carta da studiare oggi.", 1 => "Una carta da studiare oggi.", var n => $"{n} carte da studiare oggi." };
+    private string Location(int? id) => id is null ? "Libreria" : library!.PathName(id);
+    private string Describe(int? id)
+    {
+        var (decks, due) = (library!.DecksUnder(id).Count(), library.ToStudy(id));
+        var quizzes = library.QuizzesUnder(id);
+        var contents = decks == 0 && quizzes > 0 ? "" : decks switch { 0 => "Nessun mazzo", 1 => "1 mazzo", _ => $"{decks} mazzi" };
+        if (quizzes > 0) contents += (contents == "" ? "" : " · ") + $"{quizzes} quiz";
+        return contents + (due == 0 ? "" : $" · {due} da studiare");
+    }
+
+    protected override async Task LoadAsync()
+    {
+        panel = Panel.None;
+        library = await Library.LoadAsync(Store, UserId);
+    }
+    protected override async Task OnParametersSetAsync()
+    {
+        await base.OnParametersSetAsync();
+        // Le raccolte usano lo stesso componente e lo stesso Id: chiudere i moduli passando da una vista all'altra.
+        if (previousCollection != Collection) { panel = Panel.None; previousCollection = Collection; }
+        // Il pulsante + dell'albero e il menu contestuale arrivano qui con ?nuovo=.
+        var request = Nuovo is "cartella" or "mazzo" or "quiz" ? Nav.Uri : null;
+        if (request is not null && request != openedFor && Found) Show(Nuovo switch { "mazzo" => Panel.Deck, "quiz" => Panel.Quiz, _ => Panel.Folder });
+        openedFor = request;
+    }
+    private string? previousCollection;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusFirst) return;
+        focusFirst = false;
+        await firstInput.FocusAsync();
+    }
+    private void Show(Panel next)
+    {
+        panel = next;
+        (name, description, newPerDay, Error, Message) = ("", "", 20, null, null);
+        if (next == Panel.Manage && library!.Find(Id) is { } folder) (name, parent) = (folder.Name, folder.ParentId);
+        focusFirst = next != Panel.None;
+    }
+    private Task ResumeAsync(Deck deck) => ChangeAsync(() => Store.PauseDeckAsync(UserId, deck.Id, false), $"{deck.Name}: si ricomincia.");
+    private Task AddFolderAsync() => ChangeAsync(() => Store.SaveFolderAsync(UserId, 0, Id, name.Trim()), "Cartella creata.");
+    private Task SaveFolderAsync() => ChangeAsync(() => Store.SaveFolderAsync(UserId, Id!.Value, parent, name.Trim()), "Cartella salvata.");
+    private Task AddDeckAsync() => ChangeAsync(() => Store.SaveDeckAsync(UserId, 0, Id, name.Trim(), string.IsNullOrWhiteSpace(description) ? null : description.Trim(), newPerDay), "Mazzo creato.");
+    private async Task AddQuizAsync()
+    {
+        var id = 0;
+        if (!await RunAsync(async () => id = await Store.SaveQuizAsync(UserId, 0, Id, name.Trim(), string.IsNullOrWhiteSpace(description) ? null : description.Trim()))) return;
+        Changes.Notify();
+        Nav.NavigateTo($"quiz/{id}");
+    }
+    private Task ChangeAsync(Func<Task> action, string message) => RunAsync(async () =>
+    {
+        await action();
+        await LoadAsync();
+        Changes.Notify();
+        Message = message;
+    });
+    private async Task DeleteFolderAsync()
+    {
+        var up = library!.Find(Id)?.ParentId;
+        if (!await RunAsync(() => Store.DeleteFolderAsync(UserId, Id!.Value))) return;
+        Changes.Notify();
+        Nav.NavigateTo(Library.Url(up));
+    }
+}

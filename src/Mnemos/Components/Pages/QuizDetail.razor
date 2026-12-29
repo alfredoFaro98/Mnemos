@@ -5,7 +5,7 @@
 @implements IDisposable
 @inject NavigationManager Nav
 <PageTitle>Mnemos · @(quiz?.Name ?? "Quiz")</PageTitle>
-<a class="back-link" href="@Library.Url(quiz?.FolderId)">← @(library?.Find(quiz?.FolderId)?.Name ?? "Mazzi")</a>
+<a class="back-link" href="@(quiz?.FolderId is null ? "quiz" : Library.Url(quiz.FolderId))">← @(library?.Find(quiz?.FolderId)?.Name ?? "Quiz")</a>
 @if (quiz is null)
 {
     <h1>@(library is null ? "Quiz" : "Quiz non trovato")</h1>

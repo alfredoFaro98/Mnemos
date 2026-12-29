@@ -1,6 +1,6 @@
 # Mnemos
 
-Flashcard con ripasso programmato. Blazor Interactive Server su .NET 10 e SQL Server, grafica del kit di Apollo.
+Flashcard con ripasso programmato e quiz. Blazor Interactive Server su .NET 10 e SQL Server, grafica del kit di Apollo.
 
 ## Avvio
 
@@ -16,6 +16,7 @@ La connessione usa `localhost` e l'autenticazione di Windows; per cambiarla modi
 
 ## Funzioni
 
+- Libreria comune per mazzi e quiz, con cartelle condivise tra i due tipi di contenuto. Le voci Mazzi e Quiz mostrano le rispettive raccolte in tutte le cartelle; Cerca carte è nella pagina Mazzi e Importa nelle pagine della libreria.
 - Mazzi privati per utente, con limite giornaliero di carte nuove.
 - Cartelle annidate, con albero nella barra laterale e carte da studiare per cartella. Si elimina solo una cartella vuota. Lo stesso nome di mazzo può ripetersi in cartelle diverse.
 - Carte con fronte, retro e tag; ricerca in tutti i mazzi.

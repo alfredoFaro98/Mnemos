@@ -2,8 +2,8 @@
 @rendermode Interactive
 @implements IDisposable
 @inject NavigationManager Nav
-<section class="folder-navigation" aria-label="I tuoi mazzi">
-    <div class="folder-section-head"><a href="/" title="Tutti i mazzi">CARTELLE</a><a class="folder-add" href="@(Library.Url(folderId))?nuovo=cartella" aria-label="Crea cartella" title="Crea cartella"><svg aria-hidden="true"><use href="/suite-ui/icons.svg#plus" /></svg></a></div>
+<section class="folder-navigation" aria-label="Cartelle, mazzi e quiz">
+    <div class="folder-section-head"><a href="/" title="Cartelle della libreria, comuni a mazzi e quiz">CARTELLE</a><a class="folder-add" href="@(Library.Url(folderId))?nuovo=cartella" aria-label="Crea cartella" title="Crea cartella"><svg aria-hidden="true"><use href="/suite-ui/icons.svg#plus" /></svg></a></div>
     @if (library is not null)
     {
         if (library.IsEmpty) { <p class="folder-tree-empty">Nessuna cartella</p> }

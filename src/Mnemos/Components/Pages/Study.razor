@@ -3,7 +3,7 @@
 @rendermode Interactive
 <PageTitle>Mnemos · Studio</PageTitle>
 <div class="study">
-    <header class="study-head"><a class="back-link" href="@Library.Url(deck?.FolderId)">← Mazzi</a>@if (deck is not null) { <span class="quiet">@deck.Due da ripassare · @deck.New nuove</span> }</header>
+    <header class="study-head"><a class="back-link" href="@(deck?.FolderId is null ? "mazzi" : Library.Url(deck.FolderId))">← @(deck?.FolderId is null ? "Mazzi" : "Libreria")</a>@if (deck is not null) { <span class="quiet">@deck.Due da ripassare · @deck.New nuove</span> }</header>
     <h1>@(deck?.Name ?? "Studio")</h1>
     <Notice Error="@Error" />
     @if (card is not null)

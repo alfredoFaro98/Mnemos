@@ -18,7 +18,7 @@ button, input, select, textarea { font: inherit; }
 .main-nav svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Albero e menu contestuale sono in suite-ui/tree-menu.css. shell.css nasconde l'albero sul telefono: lì si naviga dai riquadri. */
-.folder-navigation { flex: 1 1 auto; margin: 12px 0; }
+.folder-navigation { flex: 1 1 0; margin: 12px 0; }
 :is(.folder-card, .deck):is(:hover, :focus-within) .folder-tree-more { opacity: 1; }
 .deck-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .menu-backdrop { position: fixed; inset: 0; z-index: 20; }
@@ -94,6 +94,8 @@ pre { margin: 0; padding: 12px; overflow-x: auto; border-radius: 6px; background
 .deck { display: flex; flex-direction: column; gap: 12px; }
 .deck h2 a { color: inherit; text-decoration: none; }
 .deck h2 a:hover { text-decoration: underline; }
+.deck .collection-location { margin-top: -6px; font-size: 12px; text-decoration: none; overflow-wrap: anywhere; }
+.deck .collection-location:hover { text-decoration: underline; }
 .counts { display: flex; gap: 24px; margin: auto 0 4px; }
 .counts dt { color: var(--suite-surface-muted); font-size: 12px; }
 .counts dd { margin: 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -195,4 +197,10 @@ input[type=radio], input[type=checkbox] { accent-color: var(--suite-accent); }
 #blazor-error-ui { display: none; position: fixed; inset: auto 0 0; z-index: 1000; padding: 14px 20px; background: #262626; color: #fff; }
 #blazor-error-ui a { color: #fff; margin-left: 8px; }
 #blazor-error-ui .dismiss { position: absolute; right: 16px; cursor: pointer; }
-@media (max-width: 680px) { .shell-width { width: min(100% - 1.5rem, 1080px); } .flashcard { padding: 24px 16px; } }
+@media (max-width: 680px) {
+    .shell-width { width: min(100% - 1.5rem, 1080px); }
+    .flashcard { padding: 24px 16px; }
+    /* Sei destinazioni visibili anche a 320px, con aree di tocco di almeno 44px. */
+    :root .app-shell > .sidebar .main-nav .nav-item { flex-basis: 44px; min-width: 0; }
+    :root .app-shell > .sidebar .sidebar-bottom .sidebar-settings { flex-basis: 56px; width: 56px; }
+}
