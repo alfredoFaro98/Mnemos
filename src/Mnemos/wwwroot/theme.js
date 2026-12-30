@@ -2,7 +2,7 @@
 (() => {
     function apply() {
         let theme = 'light';
-        try { if (localStorage.getItem('smarthome.theme') === 'dark') theme = 'dark'; } catch { /* Resta il tema chiaro. */ }
+        try { if (localStorage.getItem('smarthome.theme') === 'dark') theme = 'dark'; const palette = localStorage.getItem('suite-palette'); if (palette) document.documentElement.dataset.palette = palette; } catch { /* Resta il tema chiaro. */ }
         document.documentElement.dataset.theme = theme;
         document.querySelectorAll('[data-setting="theme"]').forEach(input => input.checked = input.value === theme);
     }

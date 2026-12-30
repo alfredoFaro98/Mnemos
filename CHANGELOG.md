@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0
+
+- Colore del tema chiaro a scelta nelle Impostazioni: Bosco, Ardesia, Sabbia o Prugna. Vale solo per questa app; il tema scuro non cambia.
+- Pagina di errore con lo stile dell'app per 403, 404, 500, 503 e gli altri casi, con le indicazioni su cosa fare.
+
 ## 1.6.0
 
 - Card distinte per mazzi e quiz: i mazzi sono una pila di carte con il numero da studiare, i quiz un foglio con l'anello dell'ultimo risultato.

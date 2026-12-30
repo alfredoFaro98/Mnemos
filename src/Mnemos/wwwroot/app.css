@@ -219,6 +219,8 @@ input[type=radio], input[type=checkbox] { accent-color: var(--suite-accent); }
 
 .settings { margin-bottom: 24px; }
 .choices { display: flex; gap: 24px; margin-top: 12px; }
+.settings h3 { margin: 20px 0 12px; font-size: 1rem; }
+.settings .suite-palette-options { max-width: 480px; }
 .choices label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 400; }
 .access { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
 .access-panel { width: min(100%, 420px); padding: 32px; display: grid; gap: 16px; }

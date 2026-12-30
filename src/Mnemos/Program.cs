@@ -35,6 +35,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 });
 
 var app = builder.Build();
+app.UseSuiteErrors("Mnemos", "smarthome.theme");
 await DatabaseMigrator.RunAsync(app.Configuration.GetConnectionString("Mnemos") ?? throw new InvalidOperationException("Connection string Mnemos mancante."), app.Logger);
 
 app.UseAuthentication();
