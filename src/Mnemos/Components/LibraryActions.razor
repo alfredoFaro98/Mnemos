@@ -14,6 +14,7 @@
             <button type="button" role="menuitem" @onclick="() => Ask(Mode.NewFolder)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Nuova sottocartella</button>
             <button type="button" role="menuitem" @onclick="@(() => GoTo(Library.Url(folder.Id) + "?nuovo=mazzo"))"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v9M3 9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>Nuovo mazzo qui</button>
             <button type="button" role="menuitem" @onclick="@(() => GoTo(Library.Url(folder.Id) + "?nuovo=quiz"))"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v3H9zM15 4.5h3a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1h3M8.5 13.5l2.5 2.5 4.5-5" /></svg>Nuovo quiz qui</button>
+            <button type="button" role="menuitem" @onclick="@(() => GoTo($"importa/cartella?cartella={folder.Id}"))">Carica cartella qui</button>
         }
         else if (menu.Quiz is { } quiz)
         {
@@ -23,6 +24,8 @@
         {
             <button type="button" role="menuitem" @onclick="@(() => GoTo($"mazzi/{menu.Deck!.Id}"))"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v9M3 9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>Apri</button>
             <button type="button" role="menuitem" disabled="@(menu.Deck!.ToStudy == 0)" @onclick="@(() => GoTo($"studia/{menu.Deck!.Id}"))"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>Studia</button>
+            <button type="button" role="menuitem" @onclick="@(() => GoTo($"mazzi/organizza?mazzo={menu.Deck!.Id}"))">Unisci con altri mazzi</button>
+            <button type="button" role="menuitem" @onclick="@(() => GoTo($"mazzi/organizza?modo=dividi&mazzo={menu.Deck!.Id}"))">Dividi mazzo</button>
         }
         <div role="separator"></div>
         <button type="button" role="menuitem" @onclick="() => Ask(Mode.Rename)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19zM14 7l3 3" /></svg>Rinomina<kbd>F2</kbd></button>

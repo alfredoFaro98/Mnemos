@@ -6,8 +6,6 @@ public enum CardState { New = 0, Learning = 1, Review = 2, Relearning = 3 }
 /// <summary>Memoria di una carta per un utente. Le date sono sempre in UTC.</summary>
 public sealed record Memory(CardState State, int? Step, double Stability, double Difficulty, DateTime DueUtc, DateTime LastReviewUtc);
 
-public sealed record User(int Id, string UserName, string DisplayName, string PasswordHash, bool IsAdmin, bool IsActive, DateTime? LockedUntilUtc, Guid SecurityStamp, bool MustChangePassword);
-public sealed record UserSummary(int Id, string UserName, string DisplayName, bool IsAdmin, bool IsActive, DateTime? LastLoginUtc, int Decks);
 public sealed record Peer(int Id, string UserName, string DisplayName);
 public enum ShareStatus { Pending = 0, Accepted = 1, Declined = 2 }
 /// <summary>Una richiesta di condivisione: Person è chi l'ha mandata se è in arrivo, altrimenti chi la riceve.</summary>

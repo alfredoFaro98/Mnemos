@@ -1,0 +1,10 @@
+@implements IDisposable
+@inject AuthenticationStateProvider Auth
+@inject NavigationManager Navigation
+
+@code {
+    // Porta all'accesso una pagina già aperta se l'accesso viene chiuso in Apollo.
+    protected override void OnInitialized() => Auth.AuthenticationStateChanged += SessionChanged;
+    private void SessionChanged(Task<AuthenticationState> change) => _ = InvokeAsync(async () => { if ((await change).User.Identity?.IsAuthenticated != true) Navigation.NavigateTo("/accedi", forceLoad: true); });
+    public void Dispose() => Auth.AuthenticationStateChanged -= SessionChanged;
+}

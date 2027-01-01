@@ -124,7 +124,7 @@ public static partial class CardImport
         string Clean(string value) => !html ? value : WebUtility.HtmlDecode(HtmlTag().Replace(HtmlBreak().Replace(value, "\n"), "")).Replace('\u00A0', ' ');
     }
 
-    private static char Separator(string? declared, string body)
+    internal static char Separator(string? declared, string body)
     {
         switch (declared?.ToLowerInvariant())
         {
@@ -141,7 +141,7 @@ public static partial class CardImport
 
     private static string Describe(char separator) => separator switch { '\t' => "una tabulazione", ';' => "un punto e virgola", ',' => "una virgola", _ => $"\"{separator}\"" };
 
-    private static IEnumerable<(int Line, List<string> Fields)> ReadRows(string text, char separator, int line)
+    internal static IEnumerable<(int Line, List<string> Fields)> ReadRows(string text, char separator, int line)
     {
         var position = 0;
         while (position < text.Length)
@@ -186,7 +186,7 @@ public static partial class CardImport
         return null;
     }
 
-    private sealed class Collector
+    internal sealed class Collector
     {
         private readonly List<ImportCard> cards = [];
         private readonly List<string> problems = [];

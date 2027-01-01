@@ -4,6 +4,7 @@
 <PageTitle>Mnemos · Importa</PageTitle>
 <header class="page-head"><div><h1>Importa</h1><p class="quiet">Incolla un mazzo o un quiz, oppure scegli un file: il formato si riconosce da solo. Le istruzioni sono qui sotto. Controlli l'anteprima e poi salvi.</p></div></header>
 <Notice Error="@Error" />
+<p><a class="button secondary" href="importa/cartella@(Cartella is null ? "" : $"?cartella={Cartella}")">Carica cartella o usa l'importazione guidata</a></p>
 @if (result is not null)
 {
     <section class="panel empty">

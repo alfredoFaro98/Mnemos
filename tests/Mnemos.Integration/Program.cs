@@ -15,30 +15,22 @@ try
     await DatabaseMigrator.RunAsync(connection, NullLogger.Instance);
     Check(true, "schema creato, secondo avvio senza effetti");
 
-    IMnemosStore store = new SqlMnemosStore(new ConfigurationBuilder().AddInMemoryCollection([new("ConnectionStrings:Mnemos", connection)]).Build());
-    var accounts = new Accounts(store);
-    await accounts.CreateAsync("alfa", "Alfa", "password-di-prova", true, firstOnly: true);
-    await Fails(() => accounts.CreateAsync("beta", "Beta", "password-di-prova", true, firstOnly: true), "un solo primo amministratore");
-    await accounts.CreateAsync("beta", "Beta", "password-di-prova", false);
-    await Fails(() => accounts.CreateAsync("beta", "Beta", "password-di-prova", false), "nome utente univoco");
-    var a = (await store.GetUserAsync("alfa"))!;
-    var b = (await store.GetUserAsync("beta"))!;
-    Check(a.IsAdmin && !b.IsAdmin && (await store.ListUsersAsync()).Count == 2, "utenti");
-    Check(await accounts.SignInAsync("alfa", "password-di-prova") is not null, "accesso");
-    for (var i = 0; i < 5; i++) await accounts.SignInAsync("beta", "errata");
-    Check(await accounts.SignInAsync("beta", "password-di-prova") is null, "blocco dopo cinque errori");
-    await accounts.ResetPasswordAsync(b.Id, "password-cambiata");
-    Check(await accounts.SignInAsync("beta", "password-cambiata") is not null, "password reimpostata e blocco rimosso");
-    Check((await store.GetUserAsync("beta"))!.MustChangePassword && !(await store.GetUserAsync("alfa"))!.MustChangePassword, "password provvisoria da cambiare");
-    b = await accounts.ChangePasswordAsync(b.Id, "password-cambiata", "password-tutta-mia");
-    Check(!b.MustChangePassword, "password personale scelta");
-    await Fails(() => accounts.UpdateAsync(a.Id, "alfa", "Alfa", false, true), "resta almeno un amministratore attivo");
-    await Fails(() => accounts.UpdateAsync(b.Id, "alfa", "Beta", false, true), "nome utente già usato");
-    await accounts.UpdateAsync(b.Id, "beta2", "Beta", true, true);
-    Check(await store.GetUserAsync("beta2") is { IsAdmin: true } promoted && promoted.SecurityStamp != b.SecurityStamp, "utente promosso, sessioni vecchie scadute");
-    await accounts.UpdateAsync(b.Id, "beta", "Beta", false, true);
-    await Fails(() => store.DeleteUserAsync(b.Id, a.Id), "solo un amministratore elimina");
-    await Fails(() => store.DeleteUserAsync(a.Id, a.Id), "nessuno elimina sé stesso");
+    var configuration = new ConfigurationBuilder().AddInMemoryCollection([new("ConnectionStrings:Mnemos", connection)]).Build();
+    IMnemosStore store = new SqlMnemosStore(configuration);
+    ISuiteUserStore users = new UserStore(configuration);
+    static SuiteUser Person(string name, bool admin) => new() { ApolloId = Guid.NewGuid(), UserName = name, DisplayName = char.ToUpperInvariant(name[0]) + name[1..], IsAdmin = admin };
+    var a = await users.CreateAsync(Person("alfa", true), first: true);
+    await Fails(() => users.CreateAsync(Person("beta", true), first: true), "un solo primo utente");
+    var b = await users.CreateAsync(Person("beta", false), first: false);
+    await Fails(() => users.CreateAsync(Person("BETA", false), first: false), "nome utente univoco");
+    await users.UpdateAsync(b.Id, u => (u.PasswordHash, u.FailedCount, u.LockedUntilUtc) = ("vecchia", 2, DateTime.UtcNow.AddMinutes(15)));
+    Check(await users.FindAsync(b.Id) is { PasswordHash: "vecchia", FailedCount: 2, LockedUntilUtc: not null, IsAdmin: false } found && found.ApolloId == b.ApolloId, "utente riletto com'è stato salvato");
+    await users.UpdateAsync(b.Id, u => (u.PasswordHash, u.FailedCount, u.LockedUntilUtc) = ("", 0, null));
+    await Fails(() => users.UpdateAsync(b.Id, u => u.UserName = "alfa"), "nome utente già usato");
+    Check((await users.ListAsync()).Count == 2 && await users.FindAsync(99) is null && await store.CountUsersAsync() == 2, "elenco degli utenti");
+    await users.UpdateAsync(a.Id, u => u.ApolloId = null);
+    await users.UpdateAsync(b.Id, u => u.ApolloId = null);
+    Check((await users.ListAsync()).All(u => u.ApolloId is null), "più utenti ancora da collegare");
 
     var deck = await store.SaveDeckAsync(a.Id, 0, null, "Reti", null, 2);
     await Fails(() => store.SaveDeckAsync(a.Id, 0, null, "Reti", null, 2), "nome del mazzo univoco nella cartella");
@@ -213,8 +205,7 @@ try
     await store.SaveDeckAsync(b.Id, copy, inner, "Reti di Alfa", null, 5);
     var studied = (await store.NextCardAsync(b.Id, copy, 5))!;
     await store.SaveReviewAsync(b.Id, studied, Rating.Good, Fsrs.Review(null, Rating.Good, DateTime.UtcNow), 500);
-    await store.DeleteUserAsync(a.Id, b.Id);
-    Check((await store.ListUsersAsync()).Count == 1, "utente eliminato con mazzi, quiz, cartelle e progressi");
+    await FolderOperationChecks.RunAsync(store, a.Id, b.Id, connection, Check, Fails);
     Console.WriteLine($"\nTutto a posto: {passed} verifiche superate.");
     return 0;
 }
@@ -235,6 +226,6 @@ finally
 void Check(bool ok, string name) { if (!ok) throw new Exception("Verifica fallita: " + name); passed++; Console.WriteLine("ok  " + name); }
 async Task Fails(Func<Task> action, string name)
 {
-    try { await action(); } catch (UserException) { Check(true, name); return; }
+    try { await action(); } catch (Exception error) when (error is UserException or SuiteUserException) { Check(true, name); return; }
     Check(false, name);
 }

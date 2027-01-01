@@ -2,3 +2,5 @@
 **/obj/
 .vs/
 logs/
+**/appsettings.Local.json
+.local/

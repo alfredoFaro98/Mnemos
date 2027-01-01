@@ -1,17 +1,10 @@
 @page "/impostazioni"
-<AuthorizeView Context="account">@if (account.User.HasClaim(Accounts.MustChangeClaim, "1")) { <p class="notice" role="status">Prima di continuare scegli una password tua: quella attuale la conosce anche chi ti ha creato l'account.</p> }</AuthorizeView>
 <PageTitle>Mnemos · Impostazioni</PageTitle>
-<header class="page-head"><div><h1>Impostazioni</h1><AuthorizeView><p class="quiet">Hai effettuato l'accesso come @context.User.Identity!.Name.</p></AuthorizeView></div>
-    <form method="post" action="/account/esci"><AntiforgeryToken /><button class="secondary">Esci</button></form></header>
-@if (Esito is not null) { <p class="notice @(Esito == "ok" ? "" : "error")" role="alert">@(Esito switch { "ok" => "Password aggiornata.", "conferma" => "Le due nuove password non coincidono.", "corta" => $"La nuova password deve avere almeno {Accounts.MinPassword} caratteri.", "uguale" => "La nuova password deve essere diversa da quella attuale.", _ => "La password attuale non è corretta." })</p> }
+<header class="page-head"><div><h1>Impostazioni</h1><AuthorizeView><p class="quiet">Hai effettuato l'accesso come @context.User.Identity!.Name. Password e uscita si gestiscono in Apollo.</p></AuthorizeView></div>
+    <a class="button secondary" href="/account" data-enhance-nav="false">Il tuo account</a></header>
 <section class="panel settings"><h2>Tema</h2><div class="choices">
     <label><input type="radio" name="theme" value="light" data-setting="theme" /> Chiaro</label>
-    <label><input type="radio" name="theme" value="dark" data-setting="theme" /> Scuro</label></div></section>
-<form class="panel form" method="post" action="/account/password">
-    <AntiforgeryToken /><h2>Cambia password</h2>
-    <label>Password attuale<input type="password" name="current" required autocomplete="current-password" /></label>
-    <label>Nuova password<input type="password" name="next" required minlength="@Accounts.MinPassword" autocomplete="new-password" /></label>
-    <label>Ripeti la nuova<input type="password" name="confirm" required minlength="@Accounts.MinPassword" autocomplete="new-password" /></label>
-    <button class="primary">Aggiorna password</button>
-</form>
-@code { [SupplyParameterFromQuery] public string? Esito { get; set; } }
+    <label><input type="radio" name="theme" value="dark" data-setting="theme" /> Scuro</label></div>
+    <h3 id="palette-title">Colore del tema chiaro</h3><div class="suite-appearance-options suite-palette-options" role="group" aria-labelledby="palette-title">
+        @foreach (var (id, name) in Palettes) { <button type="button" data-suite-palette="@id"><i aria-hidden="true"></i>@name</button> }</div></section>
+@code { static readonly (string Id, string Name)[] Palettes = [("bosco", "Bosco"), ("ardesia", "Ardesia"), ("sabbia", "Sabbia"), ("prugna", "Prugna")]; }

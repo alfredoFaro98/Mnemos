@@ -1,0 +1,155 @@
+@page "/mazzi/organizza"
+@inherits AppPage
+@rendermode Interactive
+<PageTitle>Mnemos · Unisci e dividi mazzi</PageTitle>
+<a class="back-link" href="mazzi">← Mazzi</a>
+<header class="page-head"><div><h1>Unisci e dividi mazzi</h1><p class="quiet">Sposta le carte conservando progressi, cronologia, scadenze e sospensioni.</p></div></header>
+<Notice Error="@Error" Message="@Message" />
+@if (result is not null)
+{
+    <section class="panel"><h2>Riorganizzazione completata</h2><ul>@foreach (var entry in result) { <li><a href="mazzi/@entry.DeckId">@entry.Name</a> · @entry.Cards carte assegnate</li> }</ul><a class="button primary" href="mazzi">Torna ai mazzi</a></section>
+}
+else if (library is not null)
+{
+    <section class="panel form">
+        <label>Operazione<select @bind="operation" @bind:after="Reset" disabled="@Busy"><option value="merge">Unisci mazzi</option><option value="split">Dividi un mazzo</option></select></label>
+        @if (operation == "merge")
+        {
+            <fieldset class="full deck-source-list"><legend>Mazzi da unire</legend>
+                @foreach (var deck in library.AllDecks.OrderBy(library.FullName))
+                {
+                    <label class="check-label"><input type="checkbox" checked="@sources.Contains(deck.Id)" @onchange="e => ToggleSource(deck.Id, e.Value is true)" disabled="@Busy" />@library.FullName(deck) <small class="quiet">(@deck.Total carte@(deck.IsPaused ? ", in pausa" : ""))</small></label>
+                }
+            </fieldset>
+            <label class="wide">Destinazione<select @bind="target" @bind:after="Reset" disabled="@Busy"><option value="0">Nuovo mazzo</option>@foreach (var deck in library.AllDecks.OrderBy(library.FullName)) { <option value="@deck.Id">@library.FullName(deck)</option> }</select></label>
+            @if (target == 0) { <label class="wide">Nome del mazzo unito<input @bind="name" @bind:after="Reset" maxlength="120" disabled="@Busy" /></label> }
+        }
+        else
+        {
+            <label class="wide">Mazzo da dividere<select @bind="splitSource" @bind:after="SourceChangedAsync" disabled="@Busy"><option value="0">Scegli un mazzo</option>@foreach (var deck in library.AllDecks.OrderBy(library.FullName)) { <option value="@deck.Id">@library.FullName(deck) (@deck.Total @(deck.Total == 1 ? "carta" : "carte"))</option> }</select></label>
+            <label>Dividi<select @bind="splitMode" @bind:after="SplitModeChanged" disabled="@Busy"><option value="quantity">Per quantità</option><option value="tags">Per tag</option><option value="manual">Scegliendo le carte</option></select></label>
+            <label class="wide">@(splitMode == "manual" ? "Nome del nuovo mazzo" : "Nome di base dei nuovi mazzi")<input @bind="name" @bind:after="Reset" maxlength="100" disabled="@Busy" /></label>
+            @if (splitMode == "quantity") { <label>Carte per parte<input type="number" @bind="size" @bind:after="Reset" min="1" max="50000" disabled="@Busy" /></label> }
+            @if (splitMode == "tags") { <p class="full quiet">Ogni carta va nel gruppo del suo primo tag; quelle senza tag vanno in «Senza tag». I tag originali restano sulla carta. Nessuna carta viene duplicata.</p> }
+            @if (splitMode == "manual" && sourceCards.Count > 0)
+            {
+                <div class="full">
+                    <label>Filtra carte<input @bind="filter" @bind:event="oninput" placeholder="Fronte, retro o tag" disabled="@Busy" /></label>
+                    <div class="actions"><button type="button" class="secondary" disabled="@Busy" @onclick="SelectFiltered">Seleziona tutte le carte filtrate</button><button type="button" class="secondary" disabled="@Busy" @onclick="ClearSelected">Deseleziona tutte</button><span>@selected.Count selezionate</span></div>
+                    <ul class="card-list selection-cards">@foreach (var card in Filtered.Take(100)) { <li><label class="check-label"><input type="checkbox" checked="@selected.Contains(card.Id)" @onchange="e => ToggleCard(card.Id, e.Value is true)" disabled="@Busy" /><span class="card-text"><strong>@card.Front</strong><span>@card.Back</span><small>@card.Tags</small></span></label></li> }</ul>
+                    @if (Filtered.Count() > 100) { <p class="quiet">Mostrate le prime 100. Restringi il filtro oppure seleziona tutte le corrispondenze.</p> }
+                </div>
+            }
+        }
+        @if (operation == "split" || target == 0)
+        {
+            <label class="wide">Cartella di destinazione<FolderSelect Library="library" @bind-Value="folder" @bind-Value:after="Reset" /></label>
+            <label>Carte nuove al giorno per nuovo mazzo<input type="number" @bind="newPerDay" @bind:after="Reset" min="0" max="999" disabled="@Busy" /></label>
+            <label class="check-label"><input type="checkbox" @bind="paused" @bind:after="Reset" disabled="@Busy" />Crea i nuovi mazzi in pausa</label>
+        }
+        <label class="check-label full"><input type="checkbox" @bind="removeEmpty" @bind:after="Reset" disabled="@Busy" />Rimuovi i mazzi di origine che rimangono vuoti</label>
+        <button type="button" class="primary" disabled="@Busy" @onclick="PreviewAsync">Mostra anteprima</button>
+    </section>
+    @if (plan is not null)
+    {
+        <section class="panel operation-preview">
+            <h2>Anteprima · @plan.Sum(g => g.CardIds.Count) @(plan.Sum(g => g.CardIds.Count) == 1 ? "carta" : "carte")</h2>
+            <p>Le carte saranno spostate nei seguenti mazzi. Puoi cambiare i nomi prima di confermare.</p>
+            @for (var index = 0; index < plan.Length; index++)
+            {
+                var i = index; var group = plan[i];
+                <div class="operation-group"><label>Mazzo @(i + 1)<input value="@group.Name" @onchange="e => Rename(i, e.Value?.ToString() ?? string.Empty)" maxlength="120" disabled="@(Busy || group.TargetId != 0)" /></label><strong>@group.CardIds.Count @(group.CardIds.Count == 1 ? "carta" : "carte")</strong></div>
+            }
+            @if (duplicateFronts > 0) { <p class="notice">@duplicateFronts fronti ripetuti nei mazzi di destinazione. Verranno conservate tutte le carte e i loro progressi, anche quando il testo è uguale.</p> }
+            <p class="quiet">@(operation == "merge" && target != 0 ? "Il mazzo di destinazione mantiene le proprie impostazioni e il proprio stato di pausa." : $"Nuovi mazzi: {newPerDay} carte nuove al giorno ciascuno, {(paused ? "in pausa" : "attivi")}.")</p>
+            @if (remaining > 0) { <p>@(remaining == 1 ? "Nel mazzo di origine resterà 1 carta." : $"Nel mazzo di origine resteranno {remaining} carte.")</p> }
+            <p class="notice">Se i mazzi coinvolti sono condivisi o ricevono aggiornamenti, questi collegamenti verranno interrotti. Le copie già ricevute dagli altri utenti restano disponibili.</p>
+            <label class="check-label"><input type="checkbox" @bind="confirmed" disabled="@Busy" />Ho controllato l'anteprima e confermo lo spostamento delle carte.</label>
+            <div class="actions"><button type="button" class="primary" disabled="@(Busy || !confirmed)" @onclick="SaveAsync">Conferma @(operation == "merge" ? "unione" : "divisione")</button><button type="button" class="secondary" disabled="@Busy" @onclick="Reset">Chiudi anteprima</button></div>
+        </section>
+    }
+}
+@code {
+    [SupplyParameterFromQuery] public int? Mazzo { get; set; }
+    [SupplyParameterFromQuery] public string? Modo { get; set; }
+    private Library? library;
+    private string operation = "merge", splitMode = "quantity", name = "", filter = "";
+    private readonly HashSet<int> sources = [], selected = [];
+    private int target, splitSource, size = 100, newPerDay = 20, duplicateFronts, remaining;
+    private int? folder;
+    private bool paused, removeEmpty = true, confirmed;
+    private IReadOnlyList<CardRow> sourceCards = [];
+    private DeckMoveGroup[]? plan;
+    private int[] plannedSources = [];
+    private IReadOnlyList<DeckOperationResult>? result;
+    private IEnumerable<CardRow> Filtered => sourceCards.Where(c => string.IsNullOrWhiteSpace(filter) || c.Front.Contains(filter, StringComparison.OrdinalIgnoreCase) || c.Back.Contains(filter, StringComparison.OrdinalIgnoreCase) || (c.Tags?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false));
+    protected override async Task LoadAsync()
+    {
+        library = await Library.LoadAsync(Store, UserId);
+        operation = Modo == "dividi" ? "split" : "merge";
+        if (library.AllDecks.FirstOrDefault(d => d.Id == Mazzo) is { } deck)
+        {
+            sources.Add(deck.Id); splitSource = deck.Id;
+            if (operation == "split") await LoadSourceAsync();
+        }
+    }
+    private void Reset() { plan = null; confirmed = false; }
+    private void ToggleSource(int id, bool value) { if (value) sources.Add(id); else sources.Remove(id); Reset(); }
+    private void ToggleCard(int id, bool value) { if (value) selected.Add(id); else selected.Remove(id); Reset(); }
+    private void SelectFiltered() { selected.UnionWith(Filtered.Select(c => c.Id)); Reset(); }
+    private void ClearSelected() { selected.Clear(); Reset(); }
+    private Task SourceChangedAsync() => RunAsync(LoadSourceAsync);
+    private void SplitModeChanged()
+    {
+        Reset();
+        if (library!.AllDecks.FirstOrDefault(d => d.Id == splitSource) is not { } deck) return;
+        if (splitMode == "manual" && name == deck.Name) name = deck.Name + " · selezione";
+        else if (splitMode != "manual" && name == deck.Name + " · selezione") name = deck.Name;
+    }
+    private async Task LoadSourceAsync()
+    {
+        Reset(); selected.Clear(); sourceCards = []; filter = "";
+        if (library!.AllDecks.FirstOrDefault(d => d.Id == splitSource) is not { } deck) return;
+        name = deck.Name + (splitMode == "manual" ? " · selezione" : ""); folder = deck.FolderId; newPerDay = deck.NewPerDay; paused = deck.IsPaused;
+        sourceCards = (await Store.ListCardsAsync(UserId, splitSource, null, 1, DeckOperations.MaxOperationCards + 1)).Items;
+        if (sourceCards.Count > DeckOperations.MaxOperationCards) { sourceCards = []; throw new UserException("Il mazzo supera le 50.000 carte supportate per una divisione."); }
+    }
+    private Task PreviewAsync() => RunAsync(async () =>
+    {
+        Reset(); remaining = 0;
+        if (operation == "split")
+        {
+            if (splitSource == 0) throw new UserException("Scegli il mazzo da dividere.");
+            if (sourceCards.Count == 0) await LoadSourceAsync();
+            var groups = DeckOperations.Split(sourceCards, splitMode, name, size, selected);
+            plan = groups.ToArray(); plannedSources = [splitSource]; remaining = sourceCards.Count - plan.Sum(g => g.CardIds.Count);
+            var cardsById = sourceCards.ToDictionary(c => c.Id);
+            duplicateFronts = plan.Sum(g => g.CardIds.Select(id => cardsById[id]).GroupBy(c => c.Front.Trim(), StringComparer.OrdinalIgnoreCase).Sum(g => g.Count() - 1));
+        }
+        else
+        {
+            if (sources.Count == 0 || sources.Append(target).Where(id => id != 0).Distinct().Count() < 2) throw new UserException("Scegli almeno due mazzi, contando anche l'eventuale destinazione esistente.");
+            var cards = new List<CardRow>();
+            foreach (var id in sources.Order())
+            {
+                var page = await Store.ListCardsAsync(UserId, id, null, 1, DeckOperations.MaxOperationCards + 1);
+                cards.AddRange(page.Items);
+                if (cards.Count > DeckOperations.MaxOperationCards) throw new UserException("L'unione supera le 50.000 carte. Unisci meno mazzi per volta.");
+            }
+            if (cards.Count == 0) throw new UserException("I mazzi selezionati sono vuoti.");
+            var destinationName = target == 0 ? name.Trim() : library!.AllDecks.Single(d => d.Id == target).Name;
+            if (destinationName.Length == 0) throw new UserException("Scegli il nome del mazzo unito.");
+            var allCards = cards.AsEnumerable();
+            if (target != 0 && !sources.Contains(target)) allCards = allCards.Concat((await Store.ListCardsAsync(UserId, target, null, 1, int.MaxValue)).Items);
+            duplicateFronts = allCards.GroupBy(c => c.Front.Trim(), StringComparer.OrdinalIgnoreCase).Sum(g => g.Count() - 1);
+            plan = [new(target, destinationName, cards.Select(c => c.Id).ToArray())]; plannedSources = sources.ToArray();
+        }
+    });
+    private void Rename(int index, string value) { plan![index] = plan[index] with { Name = value.Trim() }; confirmed = false; }
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        if (plan is null || !confirmed) throw new UserException("Verifica e conferma l'anteprima.");
+        result = await Store.ReorganizeDecksAsync(UserId, plannedSources, folder, newPerDay, paused, removeEmpty, plan);
+        Changes.Notify();
+    });
+}

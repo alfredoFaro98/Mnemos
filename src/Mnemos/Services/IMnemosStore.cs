@@ -3,14 +3,6 @@ namespace Mnemos.Services;
 public interface IMnemosStore
 {
     Task<int> CountUsersAsync();
-    Task<User?> GetUserAsync(string userName);
-    Task<User?> GetUserAsync(int id);
-    Task<IReadOnlyList<UserSummary>> ListUsersAsync();
-    Task CreateUserAsync(string userName, string displayName, string passwordHash, bool isAdmin, bool firstOnly = false);
-    Task SetPasswordAsync(int id, string passwordHash, bool mustChange);
-    Task UpdateUserAsync(int id, string userName, string displayName, bool isAdmin, bool isActive);
-    Task DeleteUserAsync(int actorId, int id);
-    Task LoginResultAsync(int id, bool success);
 
     Task<IReadOnlyList<Peer>> ListPeersAsync(int userId);
     Task<int> CountSharesAsync(int userId);
@@ -35,6 +27,8 @@ public interface IMnemosStore
     Task PauseDeckAsync(int userId, int id, bool paused);
     /// <summary>Aggiunge le carte a un mazzo, o a uno nuovo nella cartella indicata se deckId è 0, saltando i fronti già presenti. Tutto o niente.</summary>
     Task<ImportResult> ImportAsync(int userId, int deckId, int? folderId, string name, string? description, int newPerDay, IReadOnlyList<ImportCard> cards);
+    Task<IReadOnlyList<ImportResult>> ImportFolderAsync(int userId, int? folderId, IReadOnlyList<FolderDeckImport> decks);
+    Task<IReadOnlyList<DeckOperationResult>> ReorganizeDecksAsync(int userId, IReadOnlyList<int> sourceIds, int? folderId, int newPerDay, bool paused, bool removeEmpty, IReadOnlyList<DeckMoveGroup> groups);
 
     Task<CardPage> ListCardsAsync(int userId, int? deckId, string? search, int page, int pageSize = 50);
     Task SaveCardAsync(int userId, int id, int deckId, string front, string back, string? tags);

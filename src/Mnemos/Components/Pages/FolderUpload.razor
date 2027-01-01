@@ -1,0 +1,209 @@
+@page "/importa/cartella"
+@inherits AppPage
+@rendermode Interactive
+@inject IJSRuntime JS
+<PageTitle>Mnemos · Carica cartella</PageTitle>
+<a class="back-link" href="@Library.Url(Cartella)">← Libreria</a>
+<header class="page-head"><div><h1>Carica cartella</h1><p class="quiet">Importa i mazzi mantenendo le sottocartelle. Controlla le carte e adatta i campi dei file che usano una struttura diversa.</p></div></header>
+<Notice Error="@Error" Message="@Message" />
+@if (completed is not null)
+{
+    <section class="panel empty"><h2>Importazione completata</h2><p>@completed.Sum(r => r.Added) carte aggiunte · @completed.Sum(r => r.Skipped) fronti già presenti saltati.</p><div class="actions"><a class="button primary" href="@Library.Url(destination)">Apri la libreria</a><button type="button" class="secondary" @onclick="Restart">Carica altro</button></div></section>
+}
+else
+{
+    <section class="panel form">
+        <label class="wide file">Scegli una cartella dal PC<InputFile @ref="directoryInput" OnChange="ReadDirectoryAsync" webkitdirectory="" directory="" multiple disabled="@Busy" /></label>
+        <label class="wide file">Oppure scegli uno o più file<InputFile OnChange="ReadFilesAsync" multiple accept=".json,.csv,.tsv,.txt" disabled="@Busy" /></label>
+        <p class="full quiet">JSON, CSV, TSV e TXT · fino a 200 file, 5 MB per file e 50 MB totali. Le cartelle vuote non vengono trasferite. I documenti senza domande e risposte vanno preparati prima dell'importazione.</p>
+    </section>
+    @if (files.Count > 0 && library is not null)
+    {
+        <section class="panel form">
+            <label class="wide">Importa dentro a<FolderSelect Library="library" @bind-Value="destination" /></label>
+            <p class="full quiet">@files.Count file analizzati · @Included.Count() selezionati · @Included.Sum(f => f.Draft?.Cards.Count ?? 0) carte pronte. Le cartelle esistenti vengono riutilizzate.</p>
+            <button type="button" class="primary" disabled="@(Busy || !CanImport)" @onclick="ImportAsync">Importa i mazzi selezionati</button>
+            <p class="full quiet">L'importazione avviene tutta insieme. In caso di errore nessun mazzo della selezione viene salvato.</p>
+        </section>
+        <div class="import-workspace">
+            <section class="panel import-file-list" aria-label="Anteprima dei mazzi">
+                @foreach (var file in files)
+                {
+                    <div class="import-file-row @(active == file ? "is-active" : "")" @key="file">
+                        <input type="checkbox" @bind="file.Included" disabled="@(Busy || !file.Supported)" aria-label="Includi @file.RelativePath" />
+                        <button type="button" class="link import-file-open" disabled="@Busy" @onclick="() => active = file"><strong>@file.RelativePath</strong><small>@Status(file)</small></button>
+                    </div>
+                }
+            </section>
+            @if (active is { } item)
+            {
+                <section class="panel import-editor" @key="item">
+                    <h2>@item.RelativePath</h2>
+                    @if (item.Supported)
+                    {
+                        <div class="form">
+                            <label class="wide">Nome del mazzo<input @bind="item.Name" maxlength="120" disabled="@Busy" /></label>
+                            <label>Se il mazzo esiste già<select @bind="item.Mode" disabled="@Busy"><option value="append">Aggiungi carte, salta i fronti presenti</option><option value="new">Crea nuovo: segnala se il nome è già usato</option></select></label>
+                            <label>Carte nuove al giorno<input type="number" @bind="item.NewPerDay" min="0" max="999" disabled="@Busy" /></label>
+                            <p class="full quiet">Destinazione: @DestinationPath(item) / @item.Name. @Conflict(item)</p>
+                        </div>
+                        @if (item.Error is not null) { <p class="notice error" role="alert">@item.Error</p> }
+                        @if (item.Guided is { } guided)
+                        {
+                            <details open><summary>Associa i campi</summary><div class="form">
+                                <label>Formato<select @bind="item.Format" @bind:after="() => ChangeFormat(item)" disabled="@Busy"><option value="json">JSON</option><option value="rows">Testo a colonne</option></select></label>
+                                @if (item.Format == "json")
+                                {
+                                    <label class="wide">Elenco che contiene le carte<select @bind="item.ArrayPath" @bind:after="() => Analyze(item, true)" disabled="@Busy">@foreach (var path in guided.Arrays) { <option value="@path">@(path == "" ? "Elenco principale" : path == "$object" ? "Oggetto principale" : path)</option> }</select></label>
+                                }
+                                else
+                                {
+                                    <label>Separatore<select @bind="item.Separator" @bind:after="() => Analyze(item, true)" disabled="@Busy"><option value="@("\t")">Tabulazione</option><option value=";">Punto e virgola</option><option value=",">Virgola</option><option value="|">Barra verticale |</option><option value=":">Due punti</option></select></label>
+                                    <label class="check-label"><input type="checkbox" @bind="item.Header" @bind:after="() => Analyze(item, true)" disabled="@Busy" />La prima riga contiene i nomi delle colonne</label>
+                                }
+                                <label>Fronte<select @bind="item.Front" @bind:after="() => Analyze(item)" disabled="@Busy"><option value="">Scegli campo</option>@foreach (var field in guided.Fields) { <option value="@field">@field</option> }</select></label>
+                                <label>Retro<select @bind="item.Back" @bind:after="() => Analyze(item)" disabled="@Busy"><option value="">Scegli campo</option>@foreach (var field in guided.Fields) { <option value="@field">@field</option> }</select></label>
+                                <label>Tag<select @bind="item.Tags" @bind:after="() => Analyze(item)" disabled="@Busy"><option value="">Nessuno</option>@foreach (var field in guided.Fields) { <option value="@field">@field</option> }</select></label>
+                                <button type="button" class="secondary" disabled="@(Busy || item.Error is not null)" @onclick="() => ApplyMapping(item)">Applica ai file con la stessa struttura</button>
+                            </div></details>
+                        }
+                        <details><summary>Correggi il contenuto del file</summary>
+                            <p class="quiet">Le correzioni valgono per questa importazione; il file sul PC resta invariato. Ogni carta deve avere un fronte e un retro.</p>
+                            @if (item.Content.Length <= 500_000)
+                            {
+                                <label>Contenuto<textarea class="code" @bind="item.Content" rows="12" maxlength="500000" spellcheck="false" disabled="@Busy"></textarea></label>
+                                <button type="button" class="secondary" disabled="@Busy" @onclick="() => Analyze(item, initial: true)">Rileggi il contenuto corretto</button>
+                            }
+                            else { <p>Per modificare questo file, che supera 500.000 caratteri, correggilo sul PC e ricarica la cartella.</p> }
+                        </details>
+                        @if (item.Draft is { } draft)
+                        {
+                            <p><strong>@draft.Cards.Count carte valide</strong> · @draft.Duplicates fronti ripetuti nel file, conservata la prima carta.</p>
+                            @if (draft.Problems.Count > 0)
+                            {
+                                <div class="notice error"><strong>@draft.Problems.Count righe o carte da correggere</strong><ul>@foreach (var problem in draft.Problems.Take(20)) { <li>@problem</li> }</ul></div>
+                                <label class="check-label"><input type="checkbox" @bind="item.AcceptProblems" disabled="@Busy" />Ho controllato: importa solo le carte valide di questo file.</label>
+                            }
+                            <ul class="card-list">@foreach (var card in draft.Cards.Take(10)) { <li><div class="card-text"><strong>@card.Front</strong><span>@card.Back</span><small>@card.Tags</small></div></li> }</ul>
+                            @if (draft.Cards.Count > 10) { <p class="quiet">Prime 10 carte; verranno importate tutte quelle valide.</p> }
+                            @if (draft.Cards.Count > 0)
+                            {
+                                <label class="check-label"><input type="checkbox" @bind="item.Reviewed" disabled="@Busy" />Ho verificato l'anteprima e l'associazione di fronte e retro.</label>
+                            }
+                        }
+                    }
+                    else { <p class="notice">@item.Error</p> }
+                </section>
+            }
+        </div>
+    }
+}
+@code {
+    [SupplyParameterFromQuery] public int? Cartella { get; set; }
+    private InputFile? directoryInput;
+    private Library? library;
+    private int? destination;
+    private readonly List<UploadFile> files = [];
+    private UploadFile? active;
+    private IReadOnlyList<ImportResult>? completed;
+    private IEnumerable<UploadFile> Included => files.Where(f => f.Included);
+    private bool CanImport => Included.Any() && Included.Sum(f => f.Draft?.Cards.Count ?? 0) <= DeckOperations.MaxOperationCards && Included.All(f => f.Error is null && f.Draft is { Cards.Count: > 0 } && f.Reviewed && (f.Draft.Problems.Count == 0 || f.AcceptProblems) && !string.IsNullOrWhiteSpace(f.Name) && f.NewPerDay is >= 0 and <= 999);
+    protected override async Task LoadAsync() { library = await Library.LoadAsync(Store, UserId); destination = library.Find(Cartella)?.Id; }
+    private Task ReadDirectoryAsync(InputFileChangeEventArgs e) => RunAsync(async () =>
+    {
+        if (e.FileCount > 200) throw new UserException("La cartella contiene più di 200 file. Scegli una sottocartella più piccola.");
+        var paths = await JS.InvokeAsync<string[]>("mnemos.folderPaths", directoryInput!.Element);
+        await ReadAsync(e.GetMultipleFiles(200), paths);
+    });
+    private Task ReadFilesAsync(InputFileChangeEventArgs e) => RunAsync(async () =>
+    {
+        if (e.FileCount > 200) throw new UserException("Scegli al massimo 200 file.");
+        await ReadAsync(e.GetMultipleFiles(200), null);
+    });
+    private async Task ReadAsync(IReadOnlyList<IBrowserFile> selected, string[]? paths)
+    {
+        if (selected.Sum(f => f.Size) > 50L * 1024 * 1024) throw new UserException("La selezione supera i 50 MB. Scegli una sottocartella più piccola.");
+        if (paths is not null && paths.Length != selected.Count) throw new UserException("Non riesco a leggere i percorsi della cartella. Riprova o scegli i singoli file.");
+        files.Clear(); active = null;
+        for (var i = 0; i < selected.Count; i++)
+        {
+            var source = selected[i];
+            var path = (paths?[i] ?? source.Name).Replace('\\', '/');
+            var parts = path.Split('/');
+            var file = new UploadFile { RelativePath = path, Path = parts[..^1], Name = System.IO.Path.GetFileNameWithoutExtension(source.Name) };
+            files.Add(file);
+            if (!new[] { ".json", ".csv", ".tsv", ".txt" }.Contains(System.IO.Path.GetExtension(source.Name), StringComparer.OrdinalIgnoreCase))
+            { file.Error = "Formato non supportato: usa JSON, CSV, TSV o TXT con domande e risposte."; continue; }
+            if (source.Size > CardImport.MaxFileBytes) { file.Error = "Il file supera i 5 MB: dividilo in più file."; continue; }
+            file.Supported = file.Included = true;
+            try
+            {
+                using var buffer = new MemoryStream();
+                await using (var stream = source.OpenReadStream(CardImport.MaxFileBytes)) await stream.CopyToAsync(buffer);
+                file.Content = CardImport.Decode(buffer.ToArray());
+                Analyze(file, initial: true);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException) { file.Error = "Lettura interrotta. Ricarica la cartella."; file.Supported = file.Included = false; }
+        }
+        active = files.FirstOrDefault(f => f.Error is not null) ?? files.FirstOrDefault();
+    }
+    private void Analyze(UploadFile file, bool structure = false, bool initial = false)
+    {
+        file.Error = null; file.Draft = null; file.Reviewed = file.AcceptProblems = false;
+        try
+        {
+            if (initial && file.Content.TrimStart('\uFEFF', ' ', '\r', '\n').StartsWith('#'))
+            { file.Draft = CardImport.Parse(file.Content); file.Guided = null; return; }
+            var next = GuidedImport.Read(file.Content, initial ? null : file.Mapping, structure);
+            file.Guided = next; file.Draft = next.Draft;
+            (file.Format, file.ArrayPath, file.Separator, file.Header, file.Front, file.Back, file.Tags) = (next.Mapping.Format, next.Mapping.ArrayPath, next.Mapping.Separator, next.Mapping.Header, next.Mapping.Front, next.Mapping.Back, next.Mapping.Tags);
+            if (initial)
+            {
+                file.Name = next.Draft.Name ?? file.Name;
+                file.NewPerDay = next.Draft.NewPerDay ?? 20;
+            }
+        }
+        catch (UserException ex) { file.Error = ex.Message; }
+    }
+    private void ChangeFormat(UploadFile file) { file.ArrayPath = ""; Analyze(file, true); }
+    private void ApplyMapping(UploadFile source)
+    {
+        var count = 0;
+        foreach (var file in files.Where(f => f != source && f.Supported && f.Guided is not null && f.Format == source.Format && f.Guided.Fields.SequenceEqual(source.Guided!.Fields) && f.ArrayPath == source.ArrayPath))
+        {
+            (file.Format, file.ArrayPath, file.Separator, file.Header, file.Front, file.Back, file.Tags) = (source.Format, source.ArrayPath, source.Separator, source.Header, source.Front, source.Back, source.Tags);
+            Analyze(file); count++;
+        }
+        Message = $"Associazione applicata ad altri {count} file. Verifica le rispettive anteprime.";
+    }
+    private string DestinationPath(UploadFile f) => string.Join(" / ", new[] { library!.PathName(destination) }.Concat(f.Path).Where(s => s.Length > 0)) is { Length: > 0 } path ? path : "Libreria";
+    private string Conflict(UploadFile f)
+    {
+        var full = DestinationPath(f);
+        var deck = library!.AllDecks.FirstOrDefault(d => (library.PathName(d.FolderId) is { Length: > 0 } p ? p : "Libreria").Equals(full, StringComparison.OrdinalIgnoreCase) && d.Name.Equals(f.Name.Trim(), StringComparison.OrdinalIgnoreCase));
+        var same = Included.Count(x => x.Name.Trim().Equals(f.Name.Trim(), StringComparison.OrdinalIgnoreCase) && DestinationPath(x).Equals(full, StringComparison.OrdinalIgnoreCase));
+        return deck is not null ? $"Esiste già un mazzo con {deck.Total} carte." : same > 1 ? "Più file della selezione hanno questa destinazione: con Aggiungi carte confluiranno nello stesso mazzo." : "Verrà creato un nuovo mazzo.";
+    }
+    private static string Status(UploadFile f) => !f.Supported ? "Escluso · " + f.Error : f.Error is not null ? "Da correggere · " + f.Error : $"{f.Draft?.Cards.Count ?? 0} carte · {(f.Draft?.Problems.Count > 0 ? "righe da correggere · " : "")}{(f.Reviewed ? "anteprima verificata" : "verifica anteprima")}";
+    private Task ImportAsync() => RunAsync(async () =>
+    {
+        if (!CanImport) throw new UserException("Controlla l'anteprima di ogni file selezionato e risolvi o accetta le righe escluse. Massimo 50.000 carte complessive.");
+        var plan = Included.Select(f => new FolderDeckImport(f.Path, f.Name.Trim(), f.Mode, f.Draft!.Description is { Length: > 500 } d ? d[..500] : f.Draft.Description, f.NewPerDay, f.Draft.Cards)).ToArray();
+        completed = await Store.ImportFolderAsync(UserId, destination, plan);
+        Changes.Notify();
+    });
+    private void Restart() { completed = null; files.Clear(); active = null; }
+    private sealed class UploadFile
+    {
+        public string RelativePath = "", Name = "", Content = "", Mode = "append";
+        public string[] Path = [];
+        public bool Supported, Included, Reviewed, AcceptProblems;
+        public string? Error;
+        public int NewPerDay = 20;
+        public ImportDraft? Draft;
+        public GuidedDraft? Guided;
+        public string Format = "json", ArrayPath = "", Separator = ";", Front = "", Back = "", Tags = "";
+        public bool Header;
+        public ImportMapping Mapping => new(Format, ArrayPath, Separator, Header, Front, Back, Tags);
+    }
+}

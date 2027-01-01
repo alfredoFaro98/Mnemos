@@ -14,6 +14,9 @@ document.addEventListener('keydown', event => {
 });
 
 window.mnemos = {
+    folderPaths(input) {
+        return Array.from(input?.files ?? [], file => file.webkitRelativePath || file.name);
+    },
     showDialog(dialog) {
         if (!dialog?.isConnected || dialog.open) return;
         dialog.showModal();

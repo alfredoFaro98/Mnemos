@@ -9,17 +9,6 @@ public sealed class SqlMnemosStore(IConfiguration config) : IMnemosStore
     private readonly string connection = config.GetConnectionString("Mnemos") ?? throw new InvalidOperationException("Connection string Mnemos mancante.");
 
     public async Task<int> CountUsersAsync() => (await QueryAsync("UserCount", r => Get<int>(r, "Total")))[0];
-    public async Task<User?> GetUserAsync(string userName) => (await QueryAsync("UserGet", ReadUser, ("UserName", userName))).FirstOrDefault();
-    public async Task<User?> GetUserAsync(int id) => (await QueryAsync("UserGet", ReadUser, ("Id", id))).FirstOrDefault();
-    public async Task<IReadOnlyList<UserSummary>> ListUsersAsync() => await QueryAsync("UserList", r =>
-        new UserSummary(Get<int>(r, "Id"), Get<string>(r, "UserName"), Get<string>(r, "DisplayName"), Get<bool>(r, "IsAdmin"), Get<bool>(r, "IsActive"), Date(r, "LastLoginUtc"), Get<int>(r, "Decks")));
-    public Task CreateUserAsync(string userName, string displayName, string passwordHash, bool isAdmin, bool firstOnly = false) =>
-        ExecuteAsync("UserCreate", ("UserName", userName), ("DisplayName", displayName), ("PasswordHash", passwordHash), ("IsAdmin", isAdmin), ("FirstOnly", firstOnly));
-    public Task SetPasswordAsync(int id, string passwordHash, bool mustChange) => ExecuteAsync("UserSetPassword", ("Id", id), ("PasswordHash", passwordHash), ("MustChange", mustChange));
-    public Task UpdateUserAsync(int id, string userName, string displayName, bool isAdmin, bool isActive) =>
-        ExecuteAsync("UserUpdate", ("Id", id), ("UserName", userName), ("DisplayName", displayName), ("IsAdmin", isAdmin), ("IsActive", isActive));
-    public Task DeleteUserAsync(int actorId, int id) => ExecuteAsync("UserDelete", ("ActorId", actorId), ("Id", id));
-    public Task LoginResultAsync(int id, bool success) => ExecuteAsync("UserLoginResult", ("Id", id), ("Success", success), ("NowUtc", DateTime.UtcNow));
 
     public async Task<IReadOnlyList<Peer>> ListPeersAsync(int userId) => await QueryAsync("UserPeers", r => new Peer(Get<int>(r, "Id"), Get<string>(r, "UserName"), Get<string>(r, "DisplayName")), ("UserId", userId));
     public async Task<int> CountSharesAsync(int userId) => (await QueryAsync("ShareCount", r => Get<int>(r, "Total"), ("UserId", userId)))[0];
@@ -50,6 +39,36 @@ public sealed class SqlMnemosStore(IConfiguration config) : IMnemosStore
         (await QueryAsync("DeckImport", r => new ImportResult(Get<int>(r, "DeckId"), Get<int>(r, "Added"), Get<int>(r, "Skipped")),
             ("UserId", userId), ("DeckId", deckId), ("FolderId", folderId), ("Name", name), ("Description", description), ("NewPerDay", newPerDay),
             ("Cards", JsonSerializer.Serialize(cards.Select((c, i) => new { o = i, f = c.Front, b = c.Back, t = c.Tags })))))[0];
+
+    public async Task<IReadOnlyList<ImportResult>> ImportFolderAsync(int userId, int? folderId, IReadOnlyList<FolderDeckImport> decks)
+    {
+        if (decks.Count is 0 or > 200 || decks.Sum(d => d.Cards.Count) > DeckOperations.MaxOperationCards)
+            throw new UserException("Scegli da 1 a 200 file, per un massimo di 50.000 carte complessive.");
+        foreach (var deck in decks)
+        {
+            if (deck.Path.Length > 30 || deck.Path.Any(p => string.IsNullOrWhiteSpace(p) || p.Length > 100 || p is "." or ".." || p.IndexOfAny(['/', '\\']) >= 0))
+                throw new UserException("Un percorso non è valido: massimo 30 cartelle con nomi da 1 a 100 caratteri.");
+            if (string.IsNullOrWhiteSpace(deck.Name) || deck.Name.Length > 120 || deck.NewPerDay is < 0 or > 999 || deck.Mode is not ("new" or "append")) throw new UserException("Controlla nome, destinazione e limite giornaliero dei mazzi.");
+            if (deck.Cards.Count is 0 or > CardImport.MaxCards || deck.Cards.Any(c => string.IsNullOrWhiteSpace(c.Front) || c.Front.Length > 2000 || string.IsNullOrWhiteSpace(c.Back) || c.Back.Length > 4000 || c.Tags?.Length > 300)) throw new UserException("Un mazzo contiene carte non valide o supera le 5000 carte.");
+        }
+        return await QueryAsync("FolderImport", r => new ImportResult(Get<int>(r, "DeckId"), Get<int>(r, "Added"), Get<int>(r, "Skipped")),
+            ("UserId", userId), ("FolderId", folderId), ("Decks", JsonSerializer.Serialize(decks.Select(d => new
+            {
+                path = d.Path, name = d.Name.Trim(), mode = d.Mode, description = d.Description, newPerDay = d.NewPerDay,
+                cards = d.Cards.Select((c, i) => new { o = i, f = c.Front, b = c.Back, t = c.Tags })
+            }))));
+    }
+
+    public async Task<IReadOnlyList<DeckOperationResult>> ReorganizeDecksAsync(int userId, IReadOnlyList<int> sourceIds, int? folderId, int newPerDay, bool paused, bool removeEmpty, IReadOnlyList<DeckMoveGroup> groups)
+    {
+        var ids = groups.SelectMany(g => g.CardIds).ToArray();
+        if (sourceIds.Count is 0 or > 200 || groups.Count is 0 or > 200 || ids.Length is 0 or > DeckOperations.MaxOperationCards || ids.Distinct().Count() != ids.Length)
+            throw new UserException("Il piano deve spostare ogni carta una sola volta, fino a 50.000 carte e 200 mazzi.");
+        if (groups.Any(g => g.CardIds.Count == 0 || g.TargetId < 0 || g.TargetId == 0 && (string.IsNullOrWhiteSpace(g.Name) || g.Name.Length > 120))) throw new UserException("Controlla nomi e carte dei mazzi di destinazione.");
+        return await QueryAsync("DeckReorganize", r => new DeckOperationResult(Get<int>(r, "DeckId"), Get<string>(r, "Name"), Get<int>(r, "Cards")),
+            ("UserId", userId), ("Sources", JsonSerializer.Serialize(sourceIds.Distinct())), ("FolderId", folderId), ("NewPerDay", newPerDay), ("Paused", paused), ("RemoveEmpty", removeEmpty),
+            ("Groups", JsonSerializer.Serialize(groups.Select(g => new { target = g.TargetId, name = g.Name.Trim(), cards = g.CardIds }))));
+    }
 
     public async Task<CardPage> ListCardsAsync(int userId, int? deckId, string? search, int page, int pageSize = 50)
     {
@@ -118,8 +137,6 @@ public sealed class SqlMnemosStore(IConfiguration config) : IMnemosStore
             ("UserId", userId), ("DeckId", deckId), ("DayStartUtc", day.StartUtc), ("DayEndUtc", day.EndUtc));
     }
 
-    private static User ReadUser(SqlDataReader r) => new(Get<int>(r, "Id"), Get<string>(r, "UserName"), Get<string>(r, "DisplayName"), Get<string>(r, "PasswordHash"),
-        Get<bool>(r, "IsAdmin"), Get<bool>(r, "IsActive"), Date(r, "LockedUntilUtc"), Get<Guid>(r, "SecurityStamp"), Get<bool>(r, "MustChangePassword"));
     private static T Get<T>(SqlDataReader r, string name) => (T)r[name];
     private static string? Text(SqlDataReader r, string name) => r[name] as string;
     private static DateTime? Date(SqlDataReader r, string name) => r[name] is DateTime value ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : null;

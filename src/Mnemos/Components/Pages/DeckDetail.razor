@@ -18,6 +18,8 @@ else
             <button type="button" class="secondary" @onclick="ToggleEdit">@(editing ? "Chiudi" : "Modifica mazzo")</button>
             <button type="button" class="secondary" @onclick="ToggleShare">Condividi</button>
             <a class="button secondary" href="importa?mazzo=@deck.Id">Importa</a>
+            <a class="button secondary" href="mazzi/organizza?mazzo=@deck.Id">Unisci</a>
+            <a class="button secondary" href="@($"mazzi/organizza?modo=dividi&mazzo={deck.Id}")">Dividi</a>
             @if (deck.Total > 0) { <a class="button secondary" href="mazzi/@deck.Id/esporta" download>Esporta</a> }
             @if (deck.Due + deck.New > 0) { <a class="button primary" href="studia/@deck.Id">Studia</a> }
         </div>

@@ -1,56 +1,43 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Endpoints;
 using Mnemos;
 using Mnemos.Components;
 using Mnemos.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
+    .AddEnvironmentVariables().AddCommandLine(args);
 builder.Services.AddRazorComponents()
     // Il testo incollato nella pagina Importa supera i 32 KB ammessi per impostazione predefinita.
     .AddInteractiveServerComponents().AddHubOptions(o => o.MaximumReceiveMessageSize = 2 * 1024 * 1024);
 builder.Services.AddSingleton<IMnemosStore, SqlMnemosStore>();
-builder.Services.AddScoped<Accounts>();
+builder.Services.AddSingleton<ISuiteUserStore, UserStore>();
 builder.Services.AddScoped<LibraryChanges>();
 builder.Services.AddScoped<AuthenticationStateProvider, SessionRevalidation>();
 builder.Services.AddCascadingAuthenticationState();
-builder.Services.AddAuthorization();
-// I cookie di localhost sono comuni a tutte le porte: nomi propri per non scontrarsi con le altre app della suite.
-builder.Services.AddAntiforgery(o => o.Cookie.Name = "Mnemos.Antiforgery");
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
-{
-    o.Cookie.Name = "Mnemos.Auth";
-    o.LoginPath = "/accedi";
-    o.AccessDeniedPath = "/";
-    o.ExpireTimeSpan = TimeSpan.FromDays(30);
-    o.SlidingExpiration = true;
-    o.Events.OnValidatePrincipal = async context =>
-    {
-        if (await context.HttpContext.RequestServices.GetRequiredService<Accounts>().IsCurrentAsync(context.Principal!)) return;
-        context.RejectPrincipal();
-        await context.HttpContext.SignOutAsync();
-    };
-});
+builder.AddSuiteAccounts(new("mnemos", "Mnemos", "<script src=\"/theme.js\"></script><link rel=\"stylesheet\" href=\"/suite-ui/light-tokens.css\"><link rel=\"stylesheet\" href=\"/suite-ui/light-components.css\">",
+    "Mazzi, quiz e progressi che crei li vedi solo tu."));
 
 var app = builder.Build();
+app.UseSuiteErrors("Mnemos", "smarthome.theme");
 await DatabaseMigrator.RunAsync(app.Configuration.GetConnectionString("Mnemos") ?? throw new InvalidOperationException("Connection string Mnemos mancante."), app.Logger);
 
-app.UseAuthentication();
-app.UseAuthorization();
-app.Use((context, next) =>
+// Il proxy Tailscale raggiunge il backend sullo stesso PC.
+app.Use(async (context, next) =>
 {
-    // Con una password scelta dall'amministratore si può solo cambiarla.
-    var page = context.GetEndpoint()?.Metadata.GetMetadata<ComponentTypeMetadata>()?.Type;
-    if (!context.User.HasClaim(Accounts.MustChangeClaim, "1") || (page is null ? !context.Request.Path.StartsWithSegments("/mazzi") && !context.Request.Path.StartsWithSegments("/quiz") : page == typeof(Mnemos.Components.Pages.Settings))) return next(context);
-    context.Response.Redirect("/impostazioni");
-    return Task.CompletedTask;
+    var remote = context.Connection.RemoteIpAddress;
+    if (remote is not null && !System.Net.IPAddress.IsLoopback(remote)) { context.Response.StatusCode = 403; return; }
+    if (SuiteProxy.IsTrustedRequest(context, app.Configuration["RemoteAccess:Origin"])) context.Request.Scheme = "https";
+    await next();
 });
+app.UseSuiteAccounts();
+app.UseAuthorization();
 app.UseAntiforgery();
-app.MapStaticAssets();
-app.MapGet("/health", async (IMnemosStore store) => { await store.CountUsersAsync(); return Results.Ok(new { status = "ok" }); });
-app.MapAccounts();
+app.MapStaticAssets().AllowAnonymous();
+app.MapGet("/health", async (IMnemosStore store) => { await store.CountUsersAsync(); return Results.Ok(new { status = "ok" }); }).AllowAnonymous();
+app.MapSuiteAccounts();
+// Le pagine di accesso sono uguali in tutta la suite e chiedono l'icona con questo nome.
+app.MapGet("/favicon.svg", () => Results.Redirect("/app-icon.svg")).AllowAnonymous();
 app.MapGet("/quiz/{id:int}/esporta", async (int id, ClaimsPrincipal principal, IMnemosStore store) =>
 {
     var userId = int.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);

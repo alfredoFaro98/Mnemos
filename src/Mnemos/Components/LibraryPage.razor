@@ -14,6 +14,7 @@
             @if (Id is not null) { <button type="button" class="secondary" @onclick="() => Show(Panel.Manage)">Gestisci cartella</button> }
             @if (IsDecks) { <a class="button secondary" href="carte">Cerca carte</a> }
             <a class="button secondary" href="importa@(Id is null ? "" : $"?cartella={Id}")">Importa</a>
+            @if (!IsQuizzes) { <a class="button secondary" href="importa/cartella@(Id is null ? "" : $"?cartella={Id}")">Carica cartella</a><a class="button secondary" href="mazzi/organizza">Unisci mazzi</a> }
             @if (!IsCollection) { <button type="button" class="secondary" @onclick="() => Show(Panel.Folder)">Nuova cartella</button> }
             @if (!IsDecks) { <button type="button" class="primary" @onclick="() => Show(Panel.Quiz)">Nuovo quiz</button> }
             @if (!IsQuizzes) { <button type="button" class="primary" @onclick="() => Show(Panel.Deck)">Nuovo mazzo</button> }
